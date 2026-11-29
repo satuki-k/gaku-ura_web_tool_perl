@@ -1,0 +1,14 @@
+<!option robots 0>
+<!include users.css>
+<!option css_standalone 1>
+<!option template users/template_home.html>
+<h1>新規登録</h1>
+<p>アカウントを新規登録します。</p>
+<form method="POST" id="form">
+	<p><label><b>名前(必須)</b><input type="text" name="user_name"></label></p>
+	<p><label><b>パスワード(必須)</b><input type="password" name="passwd"></label></p>
+	<p><label>メールアドレス(任意)<input type="email" name="mail"></label></p>
+	<p><button type="submit" name="csrf_token" value="{CSRF_TOKEN}">登 録</button></p>
+	<p id="warning">{WARNING}</p>
+</form>
+<p>パスワードは上限<b>72バイト</b>以下に切り詰められます。(bcrypt使用時。)</p>
