@@ -8,7 +8,7 @@ print関数を標準出力に使わず、header関数とecho関数を使うこ�
 
 設定やデータディレクトリはそのまま使えます。(/gaku-ura/data 以下及び/gaku-ura/conf/gaku-ura.conf)
 
-基本的な使い方や設置方法は、配布サイト(http://bq.f5.si/?Page=code)やphp版の方でご確認ください。
+基本的な使い方や設置方法は、配布サイト(http://bq.f5.si/?Page=code )やphp版の方でご確認ください。
 
 
 # php版との違い
