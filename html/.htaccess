@@ -2,10 +2,10 @@
 #RewriteCond %{HTTPS} off
 #RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
-ErrorDocument 404 /404.php
-ErrorDocument 403 /404.php
-ErrorDocument 500 /404.php
-ErrorDocument 503 /404.php
+ErrorDocument 404 /404.pl
+ErrorDocument 403 /404.pl
+ErrorDocument 500 /404.pl
+ErrorDocument 503 /404.pl
 
 DirectoryIndex index.pl index.php index.cgi index.html
 
