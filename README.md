@@ -1,6 +1,6 @@
 # 學裏ライブラリ
-php版 (https://github.com/satuki-k/gaku-ura_web_tool)と、
-ほとんど同じように動作します。データディレクトリの内容はそちらのreadmeをご確認ください。
+php版 (https://github.com/satuki-k/gaku-ura_web_tool )と、
+ほとんど同じように動作します。
 
 perl版では、リクエスト処理を簡単に行えるように、%_POST、%_GET、%_SESSIONなどのパッケージ変数やヘッダー管理機能などもあります。
 print関数を標準出力に使わず、header関数とecho関数を使うことで、500番代エラーを抑止できます。
