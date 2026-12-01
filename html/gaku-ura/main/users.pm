@@ -28,7 +28,7 @@ sub upload{
 	}
 	if ($t && to_int($e)==0 && -f$t && not_empty($n) && GakuUraUser::permitted($to,$user_data,1,0)){
 		make_path(dirname($to)) unless -e dirname($to);
-		copy($t,$to);
+		move_uploaded_file($t,$to);
 		my $l = get($to, 1);
 		if ($l && index($l,'#!/')==0){
 			chmod($to, 0745);
@@ -510,10 +510,10 @@ sub main{
 			} elsif ($submit eq 'upgrade' && $user_data->{'admin'}>=4 && index($GakuUra::d_root,$c_root)==0 && exists($_POST{'reupgrade'})){
 				#upgrade
 				$replace{'FORM'} = '<a href="../">戻る</a>';
-				$replace{'GAKU_URA_FILES'} = join('&#10;', GAKU_URA_FILES);
-				$replace{'UPGRADE_IGNORE'} = join('&#10;',UPGRADE_IGNORE).'&#10;'.($GakuUra::config{'upgrade.ignore'}//'');
+				$replace{'GAKU_URA_FILES'} = join('&#10;', GakuUra::GAKU_URA_FILES);
+				$replace{'UPGRADE_IGNORE'} = join('&#10;',GakuUra::UPGRADE_IGNORE).'&#10;'.($GakuUra::config{'upgrade.ignore'}//'');
 				if (exists($_POST{'file'}) && $_POST{'reupgrade'}eq'true' && -f($GakuUra::data_dir.'/'.$_POST{'file'})){
-					my $r = upgrade($GakuUra::data_dir.'/'.$_POST{'file'});
+					my $r = GakuUra::upgrade($GakuUra::data_dir.'/'.$_POST{'file'});
 					unlink($GakuUra::data_dir.'/'.$_POST{'file'});
 					my $m = '完了(success)';
 					$m='失敗(failed)' if $r!=0;
@@ -523,8 +523,8 @@ sub main{
 					my @d;
 					my $f = $_FILES{'file'}->{'tmp_name'}//'';
 					my $a = $GakuUra::data_dir.'/'.($_FILES{'file'}->{'name'}//'');
-					my $r = upgrade($f,\@d);
-					rename($f, $a);
+					my $r = GakuUra::upgrade($f,\@d);
+					move_uploaded_file($f, $a);
 					my $m = '成功(success)';
 					if ($r == 1){
 						$m = '失敗(invalid file)';
@@ -532,6 +532,8 @@ sub main{
 						$m = '失敗(cannot extract)';
 					} elsif ($r == 3){
 						$m = '警告(ファイル:'.join(',',@d).' は廃止されました)';
+					} elsif ($r == 4){
+						$m = '失敗(permission denied)';
 					}
 					$m .= ' status:'.$r;
 					if ($r==0 || $r==3){
@@ -554,8 +556,8 @@ sub main{
 			$from = 'upgrade';
 			$replace{'ERROR_MSG'} = '権限が不足しています。管理者は<a href="../">ユーザーページ</a>に戻ってグループを変更してください。';
 			$replace{'FORM'} = '';
-			$replace{'GAKU_URA_FILES'} = join('&#10;', GAKU_URA_FILES);
-			$replace{'UPGRADE_IGNORE'} = join('&#10;',UPGRADE_IGNORE).'&#10;'.($GakuUra::config{'upgrade.ignore'}//'');
+			$replace{'GAKU_URA_FILES'} = join('&#10;', GakuUra::GAKU_URA_FILES);
+			$replace{'UPGRADE_IGNORE'} = join('&#10;',GakuUra::UPGRADE_IGNORE).'&#10;'.($GakuUra::config{'upgrade.ignore'}//'');
 			if ($user_data->{'admin'}>=4 && index($GakuUra::d_root,$c_root)==0){
 				$replace{'ERROR_MSG'} = '';
 				my $f = $GakuUraUser::user_dir.'/html/upgrade_form.html';

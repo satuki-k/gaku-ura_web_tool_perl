@@ -21,8 +21,8 @@ use Sys::Hostname 'hostname';
 use IO::Zlib;
 our @EXPORT = (
 	'import','realpath','make_path','copy','basename','dirname','encode','decode',
-	'base64_encode','base64_decode',
-	'GAKU_URA_VERSION','GAKU_URA_FILES','FILE_APPEND','LOCK_EX',
+	'base64_encode','base64_decode','move_uploaded_file',
+	'GAKU_URA_VERSION','FILE_APPEND','LOCK_EX',
 	'JSON_UNESCAPED_UNICODE','JSON_UNESCAPED_SLASHES',
 	'SCANDIR_SORT_NONE','SCANDIR_SORT_DESCENDING',
 	'WEEK_LIST','MONTH_LIST','POST_MAX_SIZE','MAX_FILE_UPLOADS',
@@ -48,9 +48,8 @@ sub JSON_UNESCAPED_SLASHES(){2}
 sub SCANDIR_SORT_NONE(){0}
 sub SCANDIR_SORT_DESCENDING(){1}
 sub GAKU_URA_FILES(){(
-	'index.pl','E404.pl','css','js','users','gaku-ura/conf','gaku-ura/main',
-	'gaku-ura/description.txt','gaku-ura/.htaccess','gaku-ura/data/description.txt',
-	'gaku-ura/data/404','gaku-ura/data/default','gaku-ura/data/users')}
+	'index.pl','404.pl','css','js','users','gaku-ura/conf','gaku-ura/main',
+	'gaku-ura/.htaccess','gaku-ura/data/404','gaku-ura/data/default','gaku-ura/data/users')}
 sub UPGRADE_IGNORE(){(
 	'gaku-ura/conf/gaku-ura.conf','gaku-ura/data/default/default.html',
 	'gaku-ura/data/default/default.css','gaku-ura/data/users/html/custom',
@@ -111,7 +110,7 @@ sub _parse_pfd{
 		if ($tm && (file_put_contents($tm,$v,LOCK_EX)||!$f{'size'})){
 			$f{'tmp_name'} = $tm;
 			$f{'error'} = 0;
-			push(@__TEMP_FILES__,[$fp,$tm]);
+			push(@__TEMP_FILES__,[$fp,$tm,$key]);
 		} else {
 			close($fp) if defined $fp;
 			$f{'error'} = 1;
@@ -139,6 +138,20 @@ sub _parse_pfd{
 			$_POST{$key} = $v;
 		}
 	}
+}
+sub move_uploaded_file{
+	my ($f,$t) = @_;
+	for (my $i = 0;$i < @__TEMP_FILES__;++$i){
+		my ($p,$n,$k) = @{$__TEMP_FILES__[$i]};
+		if ($n eq $f){
+			my $r = copy($f,$t)&&close($p);
+			unlink $f if -f $f;
+			$__TEMP_FILES__[$i]->[0] = undef;
+			$_FILES{$k}=undef if exists($_FILES{$k});
+			return $r;
+		}
+	}
+	0;
 }
 sub module_exists{
 	return 0 unless($_[0]);
@@ -348,9 +361,12 @@ sub dirname{
 	$l //= 1;
 	return $p if $l<1;
 	return '/' if $p eq '/';
+	return '.' if index(rreplace($p,'/'),'/')==-1&&index(rreplace($p,'\\'),'\\');
 	$p =~ s/([\\\/][^\\\/]+[\\\/]*){$l}$//;
 	$p =~ s/\.\././og;
-	$p =~ s/\.\//./ogr;
+	$p =~ s/\.\//./og;
+	$p='/' if $p eq '';
+	$p;
 }
 sub readfile{
 	_send_header();
@@ -408,29 +424,25 @@ sub scandir{
 sub mime_content_type{
 	my $f = shift//'';
 	return '' unless $f&&-e$f;
-	unless (-T $f){
-		return 'image/png' if $f=~m/\.png$/oi;
-		return 'image/gif' if $f=~m/\.gif$/oi;
-		return 'image/bmp' if $f=~m/\.bmp$/oi;
-		return 'image/jpeg' if $f=~m/(\.(jpg|jpeg))$/oi;
-		return 'image/jpeg' if $f=~m/(\.(jpg|jpeg))$/oi;
-		return 'audio/mpeg' if $f=~m/\.mp3$/oi;
-		return 'audio/x-wav' if $f=~m/\.wav$/oi;
-		return 'video/mpeg' if $f=~m/(\.(mp4|mpeg))$/oi;
-		return 'application/pdf' if $f=~m/\.pdf$/oi;
-		return 'application/zip' if $f=~m/\.zip$/oi;
-		return 'application/tar' if $f=~m/(\.(tar|tar\.gz|tgz))$/oi;
-		return 'application/gzip' if $f=~m/\.gz$/oi;
-		'application/octet-stream';
-	} else {
-		return 'text/html' if $f=~m/(\.(html|htm|shtml|shtm))$/oi;
-		return 'text/css' if $f=~m/\.css$/oi;
-		return 'text/javascript' if $f=~m/\.js$/oi;
-		return 'text/x-php' if $f=~m/\.php$/oi;
-		return 'text/x-python' if $f=~m/\.py$/oi;
-		return 'text/x-perl' if $f=~m/(\.(pl|pm))$/oi;
-		'text/plain';
-	}
+	return 'image/png' if $f=~m/\.png$/oi;
+	return 'image/gif' if $f=~m/\.gif$/oi;
+	return 'image/bmp' if $f=~m/\.bmp$/oi;
+	return 'image/jpeg' if $f=~m/(\.(jpg|jpeg))$/oi;
+	return 'image/jpeg' if $f=~m/(\.(jpg|jpeg))$/oi;
+	return 'audio/mpeg' if $f=~m/\.mp3$/oi;
+	return 'audio/x-wav' if $f=~m/\.wav$/oi;
+	return 'video/mpeg' if $f=~m/(\.(mp4|mpeg))$/oi;
+	return 'application/pdf' if $f=~m/\.pdf$/oi;
+	return 'application/zip' if $f=~m/\.zip$/oi;
+	return 'application/tar' if $f=~m/(\.(tar|tar\.gz|tgz))$/oi;
+	return 'application/gzip' if $f=~m/\.gz$/oi;
+	return 'text/html' if $f=~m/(\.(html|htm|shtml|shtm))$/oi;
+	return 'text/css' if $f=~m/\.css$/oi;
+	return 'text/javascript' if $f=~m/\.js$/oi;
+	return 'text/x-php' if $f=~m/\.php$/oi;
+	return 'text/x-python' if $f=~m/\.py$/oi;
+	return 'text/x-perl' if $f=~m/(\.(pl|pm))$/oi;
+	(-T $f)?'text/plain':'application/octet-stream';
 }
 #(string $cmd):string
 sub shell_exec{
@@ -681,16 +693,19 @@ sub copy_path{
 	}
 	make_path($t) unless -d$t;
 	opendir(my $dp, $d);
-	OTR:while (my $i = readdir($dp)){
+	while (my $i = readdir($dp)){
 		if ($i ne '.' && $i ne '..'){
 			my $f = $d.'/'.$i;
 			my $o = $t.'/'.$i;
-			foreach my $s(@skip){
-				next OTR if $o eq $s;
-			}
+			next if grep {$_ eq $o} @skip;
 			if (-d $f){
-				return 0 if !copy_path($f,$o,@skip);
+				#return 0 if !copy_path($f,$o,@skip);
+				if (!copy_path($f,$o,@skip)){
+					warn 'copy_path: '.$dir.' '.$to;
+					return 0;
+				}
 			} elsif (!copy($f,$o)){
+				warn 'copy_path: '.$dir.' '.$to;
 				return 0;
 			}
 		}
@@ -1392,9 +1407,7 @@ sub html_mail{
 #学裏ライブラリの上書き展開
 sub upgrade{
 	my ($tar_gz,$reduced) = ($_[0],\$_[1]);
-	return 1 unless -f($tar_gz//'')&&mime_content_type($tar_gz)eq'application/gzip';
-	my @GKF = GAKU_URA_FILES;
-	my @UPI = UPGRADE_IGNORE;
+	return 1 unless -f($tar_gz//'');
 	my $l = 'gaku-ura_upgrade';
 	file_lock($l);
 	my $m = $system_dir.'/tmp';
@@ -1402,15 +1415,15 @@ sub upgrade{
 	my $b = $m.'/b/';
 	my @u = ();
 	my @ub = ();
-	foreach my $i(push(@UPI,split(',',$config{'upgrade.ignore'}//''))){
+	foreach my $i(UPGRADE_IGNORE,split(',',$config{'upgrade.ignore'}//'')){
 		push(@u,$d_root.'/'.$i);
 		push(@ub,$b.$i);
 	}
 	rmdir_all($m) if -d $m;
 	make_path($b);
-	foreach my $f(@GKF){
+	foreach my $f(GAKU_URA_FILES){
 		my $i = $d_root.'/'.$f;
-		my $f=rreplace($f,basename($f)) if -f $i;
+		$f=rreplace($f,basename($f)) if -f $i;
 		copy_path($i, $b.$f, @ub);
 	}
 	my $a = $m.'/upgrade.tar.gz';
@@ -1420,12 +1433,12 @@ sub upgrade{
 		return 2;
 	}
 	my $r = 0;
-	foreach my $f(@GKF){
+	foreach my $f(GAKU_URA_FILES){
 		my $s = $t.$f;
 		my $o = $d_root.'/'.$f;
 		if (!(-e $s)){
 			$r = 3;
-			push(@$$reduced,$f) if ref $reduced eq 'ARRAY';
+			push(@$$reduced,$f) if ref $$reduced eq 'ARRAY';
 			next;
 		}
 		if (!copy_path($s,$o,@u)){
@@ -1451,8 +1464,10 @@ sub clean_request(){
 		}
 	}
 	foreach (@__TEMP_FILES__){
-		close($_->[0]);
-		unlink($_->[1]) if -f $_->[1];
+		if ($_->[0]){
+			close($_->[0]);
+			unlink($_->[1]) if -f $_->[1];
+		}
 	}
 	%_GET=();
 	%_POST=();
