@@ -105,7 +105,7 @@ sub main{
 			} elsif ($submit eq 'user_info' && list_isset(\%_POST,'user_name','mail','new_passwd','profile')){
 				$user_data->{'name'}=$_POST{'user_name'} if(!GakuUraUser::user_exists($_POST{'user_name'}));
 				$user_data->{'mail'}=$_POST{'mail'} if(!$GakuUraUser::is_auth_mail&&!GakuUraUser::user_exists('',$_POST{'mail'}));
-				$user_data->{'passwd'}=password_hash($_POST{'new_passwd'},PASSWORD_BCRYPT) if(not_empty($_POST{'new_passwd'}));
+				$user_data->{'passwd'}=password_hash($_POST{'new_passwd'},PASSWORD_DEFAULT) if(not_empty($_POST{'new_passwd'}));
 				$user_data->{'profile'} = $_POST{'profile'}=~s/\n/&#10;/ogr;
 				my $a = $_POST{'group'}//'';
 				my @g = @{$user_data->{'group'}};
@@ -187,12 +187,9 @@ sub main{
 	} elsif ($from eq 'admin'){
 		#管理機能
 		if (!$is_login){
-			if (exists($_POST{'async'})){
-				echo -1;
-				return -1;
-			}
+			http_response_code(302);
 			if ($is_async){
-				$_SESSION{$GakuUraUser::SKEY_FROM}=$ENV{'REQUEST_URI'}=~s/(\Q&download\E|\Q&async\E)//ogr if(exists($_GET{'download'}));
+				$_SESSION{$GakuUraUser::SKEY_FROM}=($_SERVER['REQUEST_URI']??'')=~s/(\Q&download\E|\Q&async\E)//ogr;
 				return -1;
 			}
 			return exit_mv('../login/');
@@ -236,7 +233,7 @@ sub main{
 		if (-d $d){
 			$current_dir = $d;
 		} elsif ($is_async){
-			echo 1;
+			http_response_code(404);
 			return 1;
 		} else {
 			$uri_dir = '';
@@ -251,7 +248,7 @@ sub main{
 				my $path = $current_dir.'/'.h($_POST{'name'});
 				if (!GakuUraUser::permitted($path,$user_data,1)){
 					if ($is_async){
-						echo 4;
+						http_response_code(403);
 						return 4;
 					}
 					return GakuUra::not_found(0,'権限がありません。');
@@ -572,7 +569,7 @@ sub main{
 			my $current_file = $current_dir.'/'.$bname;
 			if (!(-f $current_file)){
 				if ($is_async){
-					echo 2;
+					http_response_code(404);
 					return 2;
 				}
 				return exit_mv('?Dir='.$uri_dir);
@@ -749,11 +746,6 @@ sub main{
 				return 0;
 			}
 			$from = 'admin_edit';
-		} elsif ($menu eq 'edit'){
-			if ($is_async){
-				echo 3;
-				return 3;
-			}
 		}
 	} elsif ($from eq 'login'){
 		#ログイン
@@ -783,7 +775,7 @@ sub main{
 			my %p = ('name',$_POST{'user_name'}, 'passwd',$_POST{'passwd'});
 			$p{'mail'}=$_POST{'mail'} if(!$GakuUraUser::is_auth_mail);
 			if (not_empty($p{'passwd'})){
-				$p{'passwd'} = password_hash($p{'passwd'}, PASSWORD_BCRYPT);
+				$p{'passwd'} = password_hash($p{'passwd'}, PASSWORD_DEFAULT);
 				my $r = GakuUraUser::change_user_data(\%p);
 				if ($r){
 					$replace{'WARNING'} = ('名前が入力されていません。','名前が長過ぎます。','このユーザーはすでに存在します。')[$r-1];
