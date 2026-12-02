@@ -1,5 +1,5 @@
 use GakuUra;
-use constant DYM=>'もしかして:';
+sub DYM(){'もしかして:'}
 sub main{
 	GakuUra::GakuUra(shift);
 	return 0 if EXITED;
