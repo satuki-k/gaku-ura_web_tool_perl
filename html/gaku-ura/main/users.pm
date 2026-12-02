@@ -189,7 +189,7 @@ sub main{
 		if (!$is_login){
 			http_response_code(302);
 			if ($is_async){
-				$_SESSION{$GakuUraUser::SKEY_FROM}=($_SERVER['REQUEST_URI']??'')=~s/(\Q&download\E|\Q&async\E)//ogr;
+				$_SESSION{$GakuUraUser::SKEY_FROM}=($_SERVER['REQUEST_URI']//'')=~s/(\Q&download\E|\Q&async\E)//ogr;
 				return -1;
 			}
 			return exit_mv('../login/');
