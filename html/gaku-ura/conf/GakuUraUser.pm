@@ -12,7 +12,7 @@ use GakuUra;
 our @EXPORT = (
 	'PASSWORD_DEFAULT','PASSWORD_BCRYPT','PASSWORD_ARGON2I',
 	'PASSWORD_ARGON2ID','PASSWORD_ALGOS','filter_mail',
-	'password_hash','password_verify');
+	'password_hash','password_verify','GakuUraUserH');
 sub PASSWORD_DEFAULT(){0}#bcrypt
 sub PASSWORD_BCRYPT(){1}
 sub PASSWORD_ARGON2I(){2}

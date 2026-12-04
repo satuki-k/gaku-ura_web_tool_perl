@@ -139,6 +139,45 @@ sub _parse_pfd{
 		}
 	}
 }
+sub _parse_mpf{
+	my ($c,$content_l) = @_;
+	my ($bdr,$bd,$buf,$s);
+	$bdr = $c=~s/^(multipart\/form-data;\s*boundary=)//ogir;
+	if ($bdr eq ''){
+		http_response_code(400);
+		warn 'boundary!';
+	}
+	$bd = '--'.$bdr;
+	$bdr = $bd."\r\n";
+	$bd = "\r\n".$bd;
+	$buf = '';
+	$s = 0;
+	for (my $r=0;defined($b=<STDIN>)&&$r<$content_l;$r+=length($b)){
+		if ($b eq $bdr){
+			if ($s){
+				$buf=substr($buf,0,length($buf)-2) if substr($buf,-2)eq"\r\n";
+				_parse_pfd($buf);
+			} else {
+				$s = 1;
+			}
+			$buf = '';
+		} else {
+			$buf .= $b;
+		}
+	}
+	if ($buf ne ''){
+		my $i = rindex($buf, $bd);
+		$buf=substr($buf,0,$i) if$i>-1;
+		_parse_pfd($buf);
+	}
+}
+sub _parse_str{
+	my ($s,$r,$d) = ($_[0],\$_[1],$_[2]//'&');
+	foreach (split($d,$s)){
+		my ($k,$v) = split('=',$_,2);
+		$$r->{trim(urldecode($k))}=lf(urldecode($v//'')) if not_empty($k);
+	}
+}
 sub move_uploaded_file{
 	my ($f,$t) = @_;
 	for (my $i = 0;$i < @__TEMP_FILES__;++$i){
@@ -887,7 +926,6 @@ sub js_out{
 			remove_comment_rows($j);
 			my $t = '';
 			foreach my $i(split("\n",$j)){
-				my $k = 0;
 				my $q = '';
 				my $n = 0;
 				foreach my $k(split(//,$i)){
@@ -895,7 +933,7 @@ sub js_out{
 						$q='' if $q eq $k;
 					} elsif (grep {$_ eq $k} ('"',"'")){
 						$q = $k;
-					} elsif (substr($i,$n,2)eq'//' && !$q){
+					} elsif (substr($i,$n,2)eq'//'){
 						$i = substr($i, 0, $n);
 						last;
 					}
@@ -1057,56 +1095,18 @@ sub GakuUra{
 	$here = $domain.($ENV{'REQUEST_URI'}//'');
 	$canonical = $here=~s/&?SID=[^&]*//or=~s/\?&/?/or;
 	$domain .= '/';
-	foreach (split('&',$url_param)){
-		s/\r|\n//og;
-		my ($k, $v) = split('=');
-		$_GET{$k} = $v//'';
-	}
-	foreach (split(';',$ENV{'HTTP_COOKIE'}//'')){
-		my ($k, $v) = split('=');
-		$_COOKIE{trim(urldecode($k))} = urldecode($v);
-	}
+	_parse_str($url_param, \%_GET);
+	_parse_str($ENV{'HTTP_COOKIE'}//'', \%_COOKIE, ';');
 	$session_id = $_COOKIE{'SID'}//0;
 	if ($ENV{'CONTENT_LENGTH'} && uc($ENV{'REQUEST_METHOD'})eq'POST'){
-		my $b;
 		my $content_l = min($ENV{'CONTENT_LENGTH'},POST_MAX_SIZE);
 		my $c = $ENV{'CONTENT_TYPE'};
 		if ($c =~ m/^application\/x-www-form-urlencoded/oi){
+			my $b;
 			read(STDIN, $b, $content_l);
-			foreach (split('&',$b)){
-				my ($k, $v) = split('=');
-				$_POST{trim($k)} = lf(urldecode($v//''));
-			}
+			_parse_str($b, \%_POST);
 		} elsif ($c =~ m/^multipart\/form-data/oi){
-			my ($bdr,$bd,$buf,$s);
-			$bdr = $c=~s/^(multipart\/form-data;\s*boundary=)//ogir;
-			if ($bdr eq ''){
-				http_response_code(400);
-				warn 'boundary!';
-			}
-			$bd = '--'.$bdr;
-			$bdr = $bd."\r\n";
-			$bd = "\r\n".$bd;
-			$buf = '';
-			$s = 0;
-			for (my $r=0;defined($b=<STDIN>)&&$r<$content_l;$r+=length($b)){
-				if ($b eq $bdr){
-					if ($s){
-						$buf=substr($buf,0,length($buf)-2) if substr($buf,-2)eq"\r\n";
-						_parse_pfd($buf);
-					} else {
-						$s = 1;
-					}
-					$buf = '';
-				} else {
-					$buf .= $b;
-				}
-			}
-			if ($buf ne ''){
-				my $i = rindex($buf, $bd);
-				$buf=substr($buf,0,$i) if$i>-1;
-				_parse_pfd($buf);
-			}
+			_parse_mpf($c, $content_l);
 		}
 	}
 	$d_root = realpath($_[0].'/../');
