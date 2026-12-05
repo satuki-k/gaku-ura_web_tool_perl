@@ -29,8 +29,9 @@ our @EXPORT = (
 	'EXTRACT_TYPE','%_GET','%_POST','%_FILES','%_COOKIE',
 	'%_SESSION','EXITED','quit','module_exists','min','max',
 	'index_p','split_p','trim','to_int','substr_count',
-	'urlencode','urldecode','date','json_encode','json_decode',
-	'readfile','file_get_contents','file_put_contents','scandir',
+	'str_starts_with','str_ends_with','urlencode','urldecode',
+	'date','json_encode','json_decode','readfile',
+	'file_get_contents','file_put_contents','scandir',
 	'mime_content_type','shell_exec','setcookie','header',
 	'http_response_code','echo','array_unique','array_search',
 	'h','lf','expelliarmus','lreplace','rreplace','row',
@@ -95,7 +96,7 @@ sub _parse_pfd{
 			return 2 if lc(trim(substr($_,$s+1,$c-$s-1)))ne'form-data'||$c<1;
 			foreach (split(';',substr($_,$c+1))){
 				my $p = index($_, '=');
-				$cl{lc(trim(substr($_,0,$p)))}=substr($_,$p+1)=~s/^["']|["']$//ogr if($p>0);
+				$cl{lc(trim(substr($_,0,$p)))}=substr($_,$p+1)=~s/^["']|["']$//ogr if $p>0;
 			}
 		} elsif ($h eq 'content-type'){
 			$cl{'type'} = trim(substr($_,$s+1));
@@ -256,6 +257,12 @@ sub substr_count{
 	my $c = 0;
 	++$c while($s=~m/\Q$n\E/g);
 	$c;
+}
+sub str_starts_with{
+	substr($_[0]//'',0,length($_[1]//''))eq$_[1]//'';
+}
+sub str_ends_with{
+	substr($_[0]//'',-length($_[1]//''))eq$_[1]//'';
 }
 sub urldecode{
 	(shift//'')=~tr/+/ /r=~s/%([A-F0-9]{2})/pack('C',hex($1))/oigre;
@@ -589,14 +596,14 @@ sub expelliarmus{(shift//'')=~s/<\/?(script|iframe|embed|object).*>//oigr;}
 sub lreplace{
 	my ($s,$left,$to) = @_;
 	$to //= '';
-	return $to.substr($s,length($left)) if($left//'')ne''&&$s=~m/^\Q$left\E/;
+	return $to.substr($s,length($left)) if($left//'')ne''&&str_starts_with($s,$left);
 	$s;
 }
 #末尾で(str,right,replace=''):string
 sub rreplace{
 	my ($s,$right,$to) = @_;
 	$to //= '';
-	return substr($s,0,rindex($s,$right),$to) if($right//'')ne''&&$s=~m/\Q$right\E$/;
+	return substr($s,0,rindex($s,$right),$to) if($right//'')ne''&&str_ends_with($s,$right);
 	$s;
 }
 #改行除去
@@ -892,14 +899,14 @@ sub css_out{
 	if (-d $file){
 		opendir(my $dp, $file);
 		while (my $f=readdir($file)){
-			$r.=file_get_contents($file.'/'.$f) if $f=~m/\.css$/oi;
+			$r.=file_get_contents($file.'/'.$f) if str_ends_with($f,'.css');
 		}
 		closedir($dp);
 	} elsif (-f $file){
 		$r = file_get_contents($file);
 	}
 	$r = row(remove_comment_rows($r));
-	$r =~ s/(\s*)(,|:|;|{|})(\s*)/$2/ogr;
+	$r =~ s/(\s*)([,:;{}])(\s*)/$2/ogr;
 }
 #js軽量化
 sub js_out{
@@ -912,7 +919,7 @@ sub js_out{
 	if (-d $file){
 		opendir(my $dp, $file);
 		while (my $f=readdir($file)){
-			push(@l,$file.'/'.$f) if $f=~m/\.js$/o;
+			push(@l,$file.'/'.$f) if str_ends_with($f,'.js');
 		}
 		closedir($dp);
 	} elsif (-f $file){
@@ -928,20 +935,22 @@ sub js_out{
 			foreach my $i(split("\n",$j)){
 				my $q = '';
 				my $n = 0;
+				my $p = '';
 				foreach my $k(split(//,$i)){
 					if ($q){
-						$q='' if $q eq $k;
+						$q='' if $q eq $k && $p ne '\\';
 					} elsif (grep {$_ eq $k} ('"',"'")){
 						$q = $k;
 					} elsif (substr($i,$n,2)eq'//'){
 						$i = substr($i, 0, $n);
 						last;
 					}
+					$p = $k;
 					++$n;
 				}
 				$t .= trim($i);
 			}
-			$r .= $t=~s/(\s*)(,|=|{|}|\(|\)|[|]|\?|!|\&|-|\+|<|>|:|;|\*|\/)(\s*)/$2/ogr;
+			$r .= $t=~s/(\s*)([,={}()\[\]?!&-+<>:;*\/])(\s*)/$2/ogr;
 		} else {
 			$r .= $j;
 		}
@@ -970,57 +979,94 @@ sub to_html{
 		$text =~ s/\Q$k\E/&#$v;/g;
 	}
 	my @rows = split("\n", $text=~s/\\\n//ogr);
+	push(@rows,'') if $rows[-1];
 	my $r = '';
-	for (my $ol=0,my $ul=0,my $len=@rows,my $j=0;$j < $len;++$j){
+	for (my ($ol,$ul,$j,$tbl,$col,$len)=(0,0,0,0,0,scalar@rows);$j < $len;++$j){
+		my $chk = 0;
+		my $pr = '';
 		my $l = trim($rows[$j]);
-		if (index($l,'*')==0 && substr_count($l,'*')%2){
-			if ($ol){
-				$r .= '</ol>';
-				$ol = 0;
+		if (str_starts_with($l,'|') && str_ends_with($l,'|')){
+			$l = substr($l,1,-1);
+			next if $l=~/^[\|:-]+$/o;
+			if (!$tbl){
+				$col = 0;
+				my @th = split('\|', $l);
+				my $wd = length(join('',@th));
+				$pr .= '<table><thead><tr>';
+				foreach my $i(@th){
+					++$col;
+					$pr .= '<th width="'.sprintf('%.2f',100*length($i)/$wd).'%">'.trim($i).'</th>';
+				}
+				$pr .= '</tr></thead><tbody>';
+			} else {
+				$pr .= '<tr>';
+				my @td = split('\|', $l);
+				my $cs = $col-scalar@td;
+				my $ls=pop@td if$cs;
+				foreach my $i(@td){
+					$pr .= '<td>'.trim($i).'</td>';
+				}
+				$pr.='<td colspan="'.$cs.'">'.trim($ls).'</td>' if $cs++;
+				$pr .= '</tr>';
 			}
-			$r.='<ul>' if !$ul;
-			$r .= '<li>'.trim(substr($l,index($l,'*')+1)).'</li>';
+			++$tbl;
+			$chk = 1;
+		}
+		if (str_starts_with($l,'*') && substr_count($l,'*')%2){
+			$pr.='<ul>' if !$ul;
+			$pr .= '<li>'.trim(substr($l,index($l,'*')+1)).'</li>';
 			++$ul;
-		} elsif ($l=~m/^\d+\./o && $l=~m/^[^0]+/o){
-			my $i = $l=~s/([^\d]+.*)$//ogr;
-			if ($ul){
-				$r .= '</ul>';
-				$ul = 0;
+			$chk = 2;
+		}
+		if ($l=~m/^\d+\./o && (my $i=to_int($l))>0){
+			if ($tbl && substr($l,0,2)ne'<t'){
+				$pr .= '</tbody></table>';
+				$tbl = 0;
 			}
 			if ($i < $ol){
-				$r .= '</ol>';
+				$pr .= '</ol>';
 				$ol = 0;
 			}
-			$r.='<ol>' if !$ol;
-			$r .= '<li>'.trim($l=~s/^\d+\.//or).'</li>';
+			$pr.='<ol>' if !$ol;
+			$pr .= '<li>'.trim($l=~s/^\d+\.//or).'</li>';
 			++$ol;
-		} elsif ($ul){
+			$chk = 3;
+		}
+		if ($chk!=1 && $tbl && !str_starts_with($l,'<t')){
+			$r .= '</tbody></table>';
+			$tbl = 0;
+		}
+		if ($chk!=2 && $ul){
 			$r .= '</ul>';
 			$ul = 0;
-		} elsif ($ol){
+		}
+		if ($chk!=3 && $ol){
 			$r .= '</ol>';
 			$ol = 0;
-		} elsif ($l =~ m/^#/o){
-			for (my $i = 6;$i > 0;--$i){
-				my $p = '#'x$i;
-				if (substr($l,0,$i) eq $p){
-					my $h = trim(substr($l, $i));
-					my $d = subrpos('<!id ','>', $h);
-					$d=' id="'.$d.'"' if $d ne'';
-					$r .= '<h'.$i.$d.'>'.$h.'</h'.$i.'>';
-					last;
-				}
-			}
-		} elsif ($l =~ m/^</o){
+		}
+		if ($chk){
+			$r.= $pr;
+			next;
+		}
+		if (str_starts_with($l,'#')){
+			my $i;
+			for($i=0;substr($l,$i,1)eq'#';++$i){}
+			my $h = trim(substr($l,$i));
+			my $d = subrpos('<!id ','>', $h);
+			$d=' id="'.$d.'"' if $d ne'';
+			$r .= '<h'.$i.$d.'>'.$h.'</h'.$i.'>';
+			next;
+		}
+		if (str_starts_with($l,'<')){
 			my $i = 0;
-			foreach my $t('a','b','del','i','img','q','s','span','u'){
+			foreach my $t('a','b','del','i','q','s','u'){
 				if (substr($l,1,length($t)) eq $t){
 					$i = 1;
 					last;
 				}
 			}
 			$r .= $i?"<p>$l</p>":$l;
-		} elsif ($l =~ m/^`/o){
+		} elsif (str_starts_with($l,'`')){
 			$r .= $l;
 		} else {
 			$r .= $l eq''?'<p><br></p>':"<p>$l</p>";
@@ -1060,10 +1106,10 @@ sub to_html{
 	}
 	while ((my $p=subrpos('<math>','</math>',$r)) ne ''){
 		my $q = $p;
-		$q =~ s/(_)(\w+)/<sub>$2<\/sub>/;
-		$q =~ s/(_)(\()([^)]+)(\))/<sub>$3<\/sub>/;
-		$q =~ s/(\^)(\w+)/<sup>$2<\/sup>/;
-		$q =~ s/(\^)(\()([^)]+)(\))/<sup>$3<\/sup>/;
+		$q =~ s/(_)(\w+)/<sub>$2<\/sub>/g;
+		$q =~ s/(_)(\()([^)]+)(\))/<sub>$3<\/sub>/g;
+		$q =~ s/(\^)(\w+)/<sup>$2<\/sup>/g;
+		$q =~ s/(\^)(\()([^)]+)(\))/<sup>$3<\/sup>/g;
 		$r =~ s/<math>\Q$p\E<\/math>/$q/g;
 	}
 	$r;
@@ -1101,11 +1147,11 @@ sub GakuUra{
 	if ($ENV{'CONTENT_LENGTH'} && uc($ENV{'REQUEST_METHOD'})eq'POST'){
 		my $content_l = min($ENV{'CONTENT_LENGTH'},POST_MAX_SIZE);
 		my $c = $ENV{'CONTENT_TYPE'};
-		if ($c =~ m/^application\/x-www-form-urlencoded/oi){
+		if (str_starts_with(lc($c),'application/x-www-form-urlencoded')){
 			my $b;
 			read(STDIN, $b, $content_l);
 			_parse_str($b, \%_POST);
-		} elsif ($c =~ m/^multipart\/form-data/oi){
+		} elsif (str_starts_with(lc($c),'multipart/form-data')){
 			_parse_mpf($c, $content_l);
 		}
 	}
@@ -1118,11 +1164,11 @@ sub GakuUra{
 	$session_dir = $config{'cgi.session_dir'}// '';
 	$session_dir=$system_dir.'/session' unless $session_dir ne '' && -d $session_dir;
 	my $u = $config{'u_root'}//'';
-	$u.='/' if $u!~m/\/$/o;
-	$u='/'.$u if $u!~m/^\//o;
+	$u.='/' if !str_ends_with($u,'/');
+	$u='/'.$u if !str_starts_with($u,'/');
 	$u_root = $u;
 	$doc_root = rreplace(rreplace($d_root.'/',$u),'/');
-	return quit(http_response_code(403)) if ($config{'localhost'}// 0)&&!($domain=~m/^http:\/\/localhost/o);
+	return quit(http_response_code(403)) if ($config{'localhost'}// 0)&&!str_starts_with($domain,'http://localhost');
 	mkdir($session_dir) unless -e $session_dir;
 	unlink_by_date($session_dir, 3600*3);
 	my $f = $session_dir.'/sess_'.($session_id//'');
@@ -1201,11 +1247,11 @@ sub include_lib{
 		my $m = '';
 		my $r = '';
 		my $f = _path($data_dir,$i);
-		$m='css' if $i=~m/\.css$/o;
-		$m='js' if $i=~m/\.js$/o;
-		if ($m && $i=~m/^[^\/]/o){
+		$m='css' if str_ends_with($i,'.css');
+		$m='js' if str_ends_with($i,'.js');
+		if ($m && !str_starts_with($i,'/')){
 			$f = _path($data_dir.'/default/lib/'.$m.'/',$i);
-		} elsif ($i=~m/^\//o){
+		} elsif (str_starts_with($i,'/')){
 			$f = $d_root.$i;
 		}
 		if ($m && !(grep {$_ eq $f} @a)){
@@ -1216,7 +1262,7 @@ sub include_lib{
 			}
 			push(@a, $f);
 		} elsif (!$m){
-			if ($i =~ m/\.json$/o){
+			if (str_ends_with($i,'.json')){
 				$r = js_out($f);
 			} else {
 				$r = file_get_contents($f);
@@ -1282,19 +1328,19 @@ sub htmlf{
 	$h.=(-f ($h.'.md'))?'.md':'.html' if index($fn,'.')==-1;
 	return -1 unless -f $h;
 	local $_ = file_get_contents($h);
-	$_=to_html($_) if $h=~m/\.md$/o;
+	$_=to_html($_) if str_ends_with($h,'.md');
 	remove_comment_rows($_, '<!--','-->');
 	my $js = '';
 	my $cs = $pr.'/css/index.css';
 	my $rp = sub{
 		my $p = shift;
-		if ($p =~ m/\.js$/o){
+		if (str_ends_with($p,'.js')){
 			$js=$pr.'/js/'.$p if -e ($pr.'/js/'.$p);
-		} elsif ($p =~ m/\.css$/o){
+		} elsif (str_ends_with($p,'.css')){
 			$cs=$pr.'/css/'.$p if -e ($pr.'/css/'.$p);
-		} elsif ($p =~ m/\.html$/o){
+		} elsif (str_ends_with($p,'.html')){
 			return file_get_contents($pr.'/html/'.$p);
-		} elsif ($p =~ m/\.md$/o){
+		} elsif (str_ends_with($p,'.md')){
 			return to_html(file_get_contents($pr.'/html/'.$p));
 		} else {
 			return file_get_contents($pr.'/'.$p);
@@ -1302,7 +1348,7 @@ sub htmlf{
 		'';
 	};
 	s/(\Q<!include \E)([^>]*)(>)/$rp->($2)/eg;
-	if (ref($r) eq 'HASH'){
+	if (ref $r eq 'HASH'){
 		while (my ($k,$v) = each(%$r)){
 			$v = GakuUraH($v);
 			s/\Q{$k}\E/$v/g;
@@ -1327,7 +1373,7 @@ sub not_found{
 	my $h = $u_root;
 	my $u = urldecode($ENV{'REQUEST_URI'}//'');
 	my $f = $d_root.$u;
-	chmod($f,0745) if $is404&&-f$f&&get($f,1)=~m/^\Q#!\E/o;
+	chmod($f,0745) if $is404&&-f$f&&str_starts_with(get($f,1),'#!');
 	http_response_code(404) if $is404;
 	foreach my $m(split(' ',$config{'error.moved_list'}//'')){
 		my $e = index($m,'=>');

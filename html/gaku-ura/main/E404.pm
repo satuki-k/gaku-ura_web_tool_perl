@@ -10,7 +10,7 @@ sub main{
 	$u = rreplace($u, $q);
 	if ($u eq '' || $u eq '/'){
 		$reason = 'トップページがありません。';
-	} elsif (-d $d || $u=~m/\/$/o){
+	} elsif (-d $d || str_ends_with($u,'/')){
 		$reason = '存在しない、またはindex.*ファイルが無いディレクトリです。';
 	} elsif (-e $d || '/'.basename(__FILE__)eq$u){
 		$reason = 'このURLは無効です。';
