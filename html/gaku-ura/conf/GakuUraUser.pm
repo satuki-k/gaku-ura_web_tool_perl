@@ -12,7 +12,7 @@ use GakuUra;
 our @EXPORT = (
 	'PASSWORD_DEFAULT','PASSWORD_BCRYPT','PASSWORD_ARGON2I',
 	'PASSWORD_ARGON2ID','PASSWORD_ALGOS','filter_mail',
-	'password_hash','password_verify');
+	'password_hash','password_verify','GakuUraUserH');
 sub PASSWORD_DEFAULT(){0}#bcrypt
 sub PASSWORD_BCRYPT(){1}
 sub PASSWORD_ARGON2I(){2}
@@ -157,8 +157,8 @@ sub login_check{
 				foreach my $g(@{$u{'group'}}){
 					my $j = $GakuUra::config{'login.dir.'.$g}//'';
 					if ($j ne ''){
-						$j.='/' if $j!~m/\/$/o;
-						$j='/'.$j if index($j,'/')!=0;
+						$j.='/' if !str_ends_with($j,'/');
+						$j='/'.$j if !str_starts_with($j,'/');
 						$own_dir{$g} = $j;
 					}
 				}
@@ -248,12 +248,12 @@ sub permitted{
 	return 0 unless $_[0]&&$_[1]&&$_[0]ne'';
 	my ($file,$user_data,$write,$download) = ($_[0],$_[1],$_[2]// 0,$_[3]// 0);
 	return 0 if(
-		index($file,$user_data->{'own_path'})!=0||
+		!str_starts_with($file,$user_data->{'own_path'})||
 		$admin_revel>$user_data->{'admin'}||
 		(
 			(
-				index($file,$user_dir.'/'.$TABLE_NAME)==0||
-				(index($file,$user_dir)==0&&!($file=~m/\.log$/oi))||
+				str_starts_with($file,$user_dir.'/'.$TABLE_NAME)||
+				(str_starts_with($file,$user_dir)&&str_ends_with($file,'.log'))||
 				($write&&$file eq $GakuUra::config_file)
 			)
 			&&$user_data->{'admin'}<4

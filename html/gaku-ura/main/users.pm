@@ -109,7 +109,7 @@ sub main{
 				$user_data->{'profile'} = $_POST{'profile'}=~s/\n/&#10;/ogr;
 				my $a = $_POST{'group'}//'';
 				my @g = @{$user_data->{'group'}};
-				$user_data->{'group'}=[$user_data->{'admin'},$a,@g] if($a!~m/^\d+$/o&&grep{$_ eq $a}@g);
+				$user_data->{'group'}=[$user_data->{'admin'},$a,@g] if $a!~m/^\d+$/o&&grep{$_ eq $a}@g;
 				if (GakuUraUser::change_user_data($user_data) == 0){
 					$_SESSION{$GakuUraUser::SKEY_NAME} = $user_data->{'name'};
 					$_SESSION{$GakuUraUser::SKEY_PASSWD} = $user_data->{'passwd'};
@@ -119,7 +119,7 @@ sub main{
 					}
 				}
 				return exit_mv('./');
-			} elsif ($submit=~m/_message$/o && exists($_POST{'message'})){
+			} elsif (str_ends_with($submit,'_message') && exists $_POST{'message'}){
 				my $stype = rreplace($submit, '_message');
 				my $msg = to_html(h($_POST{'message'}));
 				if (not_empty($_POST{'message'}) && ($stype ne 'session'||not_empty($_POST{'to'}//''))){
@@ -266,8 +266,8 @@ sub main{
 						my $p = $current_dir.'/'.$n;
 						my $d = h($_POST{'new_path'});
 						if (not_empty($d)){
-							$d='/'.$d if index($d,'/')<0;
-							$d.='/' if $d!~m/\/$/o;
+							$d='/'.$d if !str_starts_with($d,'/');
+							$d.='/' if !str_ends_with($d,'/');
 							make_path($c_root.$d) unless -e($c_root.$d);
 							$p = $c_root.$d.$n;
 						}
@@ -290,8 +290,8 @@ sub main{
 					my $d = h($_POST{'new_path'});
 					my $p = up_to($current_dir).'/'.$n;
 					if (not_empty($d)){
-						$d='/'.$d if index($d,'/')<0;
-						$d.='/' if $d !~ m/\/$/o;
+						$d='/'.$d if !str_starts_with($d,'/');
+						$d.='/' if !str_ends_with($d,'/');
 						make_path($c_root.$d) unless -e($c_root.$d);
 						$p = $c_root.$d.$n;
 					}
@@ -322,7 +322,7 @@ sub main{
 					my @url_list = ('');
 					my $d = $GakuUra::data_dir.'/home/html';
 					foreach (scandir($d)){
-						if (m/(\.(html|md))$/oi&&index($_,'index.')!=0){
+						if (m/(\.(html|md))$/oi&&!str_starts_with($_,'index.')){
 							push(@url_list,'?Page='.rreplace(rreplace($_,'.html'),'.md')) if to_int($_)==0;
 						}
 					}
@@ -346,7 +346,7 @@ sub main{
 					} elsif ($nw eq 'file'){
 						file_put_contents($current_dir.'/'.$name,'',LOCK_EX) if !-e$current_dir.'/'.$name&&GakuUraUser::permitted($current_dir.'/'.$name,$user_data,1);
 					} elsif (!-e $current_dir.'/'.$name){
-						if ($name!~m/\.\Q$nw\E$/i && grep{$_ eq $nw}('php','html','css','js','pl','py','db')){
+						if (!str_ends_with($name,'.'.$nw) && grep{$_ eq $nw}('php','html','css','js','pl','py','db')){
 							$name .= '.'.$nw;
 						}
 						return GakuUra::not_found(0,'この拡張子は編集権限がありません。') unless GakuUraUser::permitted($current_dir.'/'.$name,$user_data,1);
@@ -360,7 +360,7 @@ sub main{
 							$s =~ s/\Q{$k}\E/$v/g;
 						}
 						file_put_contents($new_path, $s, LOCK_EX);
-						chmod($new_path,0745) if$nw=~m/(\.pl|\.py)$/ogi;
+						chmod($new_path,0745) if grep{$_ eq $nw}('py','pl');
 						if ($nw eq 'db'){
 							return exit_mv('./?Dir='.$uri_dir.'&File='.$name.'&Menu=edit_db');
 						}
@@ -401,7 +401,7 @@ sub main{
 						}
 						$n =~ s/[\.-]//og;
 						my @a = ();
-						my $sep = $n=~m/\.tsv$/o?"\t":',';
+						my $sep = str_ends_with($n,'.tsv')?"\t":',';
 						while (my $l = <$fp>){
 							my @r = ();
 							foreach my $i(split_p($sep,$l)){
@@ -555,7 +555,7 @@ sub main{
 			$replace{'FORM'} = '';
 			$replace{'GAKU_URA_FILES'} = join('&#10;', GakuUra::GAKU_URA_FILES);
 			$replace{'UPGRADE_IGNORE'} = join('&#10;',GakuUra::UPGRADE_IGNORE).'&#10;'.($GakuUra::config{'upgrade.ignore'}//'');
-			if ($user_data->{'admin'}>=4 && index($GakuUra::d_root,$c_root)==0){
+			if ($user_data->{'admin'}>=4 && str_starts_with($GakuUra::d_root,$c_root)){
 				$replace{'ERROR_MSG'} = '';
 				my $f = $GakuUraUser::user_dir.'/html/upgrade_form.html';
 				$replace{'FORM'} = (-f$f)?file_get_contents($f):'';
@@ -659,7 +659,7 @@ sub main{
 				my $m = mime_content_type($current_file);
 				my $f = '';
 				my $cfl = lc($current_file);
-				if ($cfl =~ m/\.db$/oi){
+				if (str_ends_with($cfl,'.db')){
 					$f = '<p><a href="?Dir='.$uri_dir.'&File='.$bname.'&Menu=edit_db">tableを編集</a></p>';
 				} elsif ($cfl=~m/$et/o){
 					$f = '<p><label><input type="checkbox" name="extract" value="yes">展開する</label></p>';
@@ -770,10 +770,10 @@ sub main{
 		$replace{'CSRF_TOKEN'} = GakuUra::set_csrf_token('login');
 	} elsif ($from eq 'regist'){
 		#新規登録
-		return GakuUra::not_found(0,'新規登録は無効に設定されています。') if(!to_int($GakuUra::config{'login.regist'}// 0));
+		return GakuUra::not_found(0,'新規登録は無効に設定されています。') if !to_int($GakuUra::config{'login.regist'}// 0);
 		if (list_isset(\%_POST,'user_name','mail','passwd') && GakuUra::check_csrf_token('regist',$csrf_token,1)){
 			my %p = ('name',$_POST{'user_name'}, 'passwd',$_POST{'passwd'});
-			$p{'mail'}=$_POST{'mail'} if(!$GakuUraUser::is_auth_mail);
+			$p{'mail'}=$_POST{'mail'} if !$GakuUraUser::is_auth_mail;
 			if (not_empty($p{'passwd'})){
 				$p{'passwd'} = password_hash($p{'passwd'}, PASSWORD_DEFAULT);
 				my $r = GakuUraUser::change_user_data(\%p);
@@ -797,7 +797,7 @@ sub main{
 		return exit_mv('../') if(!$is_login||!exists($_SESSION{$GakuUraUser::SKEY_MAIL})||!(-f$GakuUraUser::mail_dir.'/'.$_SESSION{$GakuUraUser::SKEY_MAIL}));
 		my $f = $GakuUraUser::mail_dir.'/'.$_SESSION{$GakuUraUser::SKEY_MAIL};
 		my ($m, $p) = split("\t", get($f,1));
-		if (exists($_POST{'otp'}) && GakuUra::check_csrf_token('mail',$csrf_token,	1)){
+		if (exists $_POST{'otp'} && GakuUra::check_csrf_token('mail',$csrf_token,1)){
 			if ($p eq $_POST{'otp'}){
 				$user_data->{'mail'} = $m;
 				GakuUraUser::change_user_data(\%user_data);
