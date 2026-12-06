@@ -1373,7 +1373,7 @@ sub not_found{
 	my $h = $u_root;
 	my $u = urldecode($ENV{'REQUEST_URI'}//'');
 	my $f = $d_root.$u;
-	chmod($f,0745) if $is404&&-f$f&&str_starts_with(get($f,1),'#!');
+	chmod(0745,$f) if $is404&&-f$f&&str_starts_with(get($f,1),'#!');
 	http_response_code(404) if $is404;
 	foreach my $m(split(' ',$config{'error.moved_list'}//'')){
 		my $e = index($m,'=>');
@@ -1495,6 +1495,9 @@ sub upgrade{
 	}
 	rmdir_all($m);
 	file_unlock($l);
+	foreach my $p(path_list($d_root)){
+		chmod(0745,$p) if !str_starts_with($p,$system_dir)&&grep{str_ends_with($p,'.'.$_)}('pl','py','cgi','fcgi');
+	}
 	$r;
 }
 sub clean_request(){
