@@ -40,7 +40,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.0_perl'}
+sub GAKU_URA_VERSION(){'9.9.1_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -1373,7 +1373,7 @@ sub not_found{
 	my $h = $u_root;
 	my $u = urldecode($ENV{'REQUEST_URI'}//'');
 	my $f = $d_root.$u;
-	chmod($f,0745) if $is404&&-f$f&&str_starts_with(get($f,1),'#!');
+	chmod(0745,$f) if $is404&&-f$f&&str_starts_with(get($f,1),'#!');
 	http_response_code(404) if $is404;
 	foreach my $m(split(' ',$config{'error.moved_list'}//'')){
 		my $e = index($m,'=>');
@@ -1495,6 +1495,9 @@ sub upgrade{
 	}
 	rmdir_all($m);
 	file_unlock($l);
+	foreach my $p(path_list($d_root)){
+		chmod(0745,$p) if !str_starts_with($p,$system_dir)&&grep{str_ends_with($p,'.'.$_)}('pl','py','cgi','fcgi');
+	}
 	$r;
 }
 sub clean_request(){

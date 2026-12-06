@@ -31,9 +31,9 @@ sub upload{
 		move_uploaded_file($t,$to);
 		my $l = get($to, 1);
 		if ($l && index($l,'#!/')==0){
-			chmod($to, 0745);
+			chmod(0745,$to);
 		} else {
-			chmod($to, $perm_list{'STATIC'});
+			chmod($perm_list{'STATIC'},$to);
 		}
 	}
 }
@@ -260,7 +260,7 @@ sub main{
 					unlink($path);
 					return exit_mv('./?Dir='.$uri_dir);
 				} else {
-					chmod($path,$perm_list{$_POST{'perm'}}) if$_POST{'perm'}ne'no';
+					chmod($perm_list{$_POST{'perm'}},$path) if$_POST{'perm'}ne'no';
 					if (not_empty($_POST{'new_name'})){
 						my $n = h($_POST{'new_name'});
 						my $p = $current_dir.'/'.$n;
@@ -285,7 +285,7 @@ sub main{
 				if (($_POST{'remove'}//'')eq'yes'){
 					rmdir_all($current_dir);
 				} else {
-					chmod($current_dir,$perm_list{$_POST{'perm'}}) if$_POST{'perm'}ne'no';
+					chmod($perm_list{$_POST{'perm'}},$current_dir) if$_POST{'perm'}ne'no';
 					my $n = h($_POST{'new_name'});
 					my $d = h($_POST{'new_path'});
 					my $p = up_to($current_dir).'/'.$n;
@@ -360,7 +360,7 @@ sub main{
 							$s =~ s/\Q{$k}\E/$v/g;
 						}
 						file_put_contents($new_path, $s, LOCK_EX);
-						chmod($new_path,0745) if grep{$_ eq $nw}('py','pl');
+						chmod(0745,$new_path) if grep{$_ eq $nw}('py','pl');
 						if ($nw eq 'db'){
 							return exit_mv('./?Dir='.$uri_dir.'&File='.$name.'&Menu=edit_db');
 						}
