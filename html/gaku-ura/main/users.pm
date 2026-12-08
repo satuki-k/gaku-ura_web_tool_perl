@@ -17,7 +17,7 @@ sub fsz{
 	$s;
 }
 sub upload{
-	my ($fk,$to,$user_data,@perm_list) = @_;
+	my ($fk,$to,$user_data) = @_;
 	my ($t,$n,$e);
 	if (ref($fk) eq 'ARRAY'){
 		($t,$n,$e) = @$fk;
@@ -33,7 +33,7 @@ sub upload{
 		if ($l && index($l,'#!/')==0){
 			chmod(0745,$to);
 		} else {
-			chmod($perm_list{'STATIC'},$to);
+			chmod(0644,$to);
 		}
 	}
 }
@@ -133,7 +133,7 @@ sub main{
 				} else {
 					$replace{'WARNING'} = 'メッセージまたは宛先が空です。';
 				}
-			} elsif ($submit eq 'edit' && index($_POST{'area'}//'','-')>0){
+			} elsif ($submit eq 'edit' && index($_POST{'area'}//'','-')>-1){
 				my $r = GakuUraUser::delete_message(split('-',$_POST{'area'},2), $user_data->{'id'});
 				if ($r){
 					if ($r == -1){
@@ -342,7 +342,7 @@ sub main{
 					return exit_mv('?Dir='.lreplace($c_root,$GakuUra::d_root.'/').'&File=robots.txt&Menu=edit');
 				} elsif (not_empty($name)){
 					if ($nw eq 'folder'){
-						make_path($current_dir.'/'.$name) unless -e $current_dir.'/'.$name;
+						eval{make_path($current_dir.'/'.$name)} unless -e $current_dir.'/'.$name;
 					} elsif ($nw eq 'file'){
 						file_put_contents($current_dir.'/'.$name,'',LOCK_EX) if !-e$current_dir.'/'.$name&&GakuUraUser::permitted($current_dir.'/'.$name,$user_data,1);
 					} elsif (!-e $current_dir.'/'.$name){
@@ -376,10 +376,10 @@ sub main{
 							my $t = $_FILES{$k}->{'tmp_name'}->[$i];
 							my $n = $_FILES{$k}->{'name'}->[$i]//'';
 							my $f = $current_dir.'/'.($_FILES{$k}->{'full_path'}->[$i]//$n);
-							upload([$t,$n,$_FILES{$k}->{'error'}->[$i]], $f, $user_data, @perm_list);
+							upload([$t,$n,$_FILES{$k}->{'error'}->[$i]], $f, $user_data);
 						}
 					} else {
-						upload($_FILES{$k}, $current_dir.'/'.$n, $user_data, @perm_list);
+						upload($_FILES{$k}, $current_dir.'/'.$n, $user_data);
 					}
 				}
 				return exit_mv('./?Dir='.$uri_dir);

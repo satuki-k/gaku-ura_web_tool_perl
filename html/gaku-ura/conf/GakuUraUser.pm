@@ -325,13 +325,13 @@ sub delete_message{
 	if (
 		$lid == -1 ||
 		(index($msg_label,'to_')==0 && $msg_label ne 'to_'.$uid) ||
-		(index($msg_label,'to_')!=0 && to_int((split("\t",$rows[$lid]))[1]) != $uid)
+		(index($msg_label,'to_')!=0 && to_int((split("\t",$rows[$lid]))[1])!=$uid)
 	){
 		GakuUra::file_unlock($lb);
 		return 1;
 	}
 	$rows[$lid] = '';
-	my $new_rows = join("\n", grep{$_ != ''}@rows);
+	my $new_rows = join("\n", grep{$_ ne ''}@rows);
 	if ($new_rows eq ''){
 		unlink($message_file);
 	} else {
