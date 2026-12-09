@@ -245,8 +245,8 @@ sub split_p{
 }
 sub trim{(shift//'')=~s/^[\s\r\n]+|[\s\r\n]+$//ogr;}
 sub to_int{
-	(shift//'') =~ m/^(\d+)/o;
-	$1//0;
+	(shift//'') =~ m/^([+-]?\d+)/o;
+	int($1//0);
 }
 sub substr_count{
 	my ($s,$n) = @_;

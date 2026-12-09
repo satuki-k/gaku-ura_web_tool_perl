@@ -16,6 +16,7 @@ sub fsz{
 	}
 	$s;
 }
+sub choose_group{join'',map{'<option>'.$_.'</option>'}grep{to_int($_)==0&&'0'ne$_}@{$_[0]};}
 sub upload{
 	my ($fk,$to,$user_data) = @_;
 	my ($t,$n,$e);
@@ -109,7 +110,7 @@ sub main{
 				$user_data->{'profile'} = $_POST{'profile'}=~s/\n/&#10;/ogr;
 				my $a = $_POST{'group'}//'';
 				my @g = @{$user_data->{'group'}};
-				$user_data->{'group'}=[$user_data->{'admin'},$a,@g] if $a!~m/^\d+$/o&&grep{$_ eq $a}@g;
+				$user_data->{'group'}=[$user_data->{'admin'},$a,@g] if grep{$_ eq $a}@g;
 				if (GakuUraUser::change_user_data($user_data) == 0){
 					$_SESSION{$GakuUraUser::SKEY_NAME} = $user_data->{'name'};
 					$_SESSION{$GakuUraUser::SKEY_PASSWD} = $user_data->{'passwd'};
@@ -146,13 +147,13 @@ sub main{
 		}
 		if ($GakuUra::url_param eq ''){
 			$replace{'CSRF_TOKEN'} = GakuUra::set_csrf_token('user_home');
-			foreach my $k('name','mail','profile','admin'){
-				$replace{uc($k)} = $user_data->{$k};
-			}
+			$replace{uc$_}=$user_data->{$_} foreach('name','mail','profile','admin');
 			$replace{'GROUP0'} = $user_data->{'group'}->[1]//'';
-			$replace{'GROUP'} = '';
-			foreach my $i(split(' ',substr(join(' ',@{$user_data->{'group'}}),2))){
-				$replace{'GROUP'} .= '<option>'.$i.'</option>';
+			$replace{'GROUP'} = choose_group($user_data->{'group'});
+			$replace{'EDIT_CUSTOM_MSG'} = '';
+			my $cf = realpath($GakuUraUser::user_dir.'/html/custom');
+			if (GakuUraUser::permitted($cf.'/custom.html',$user_data,1)){
+				$replace{'EDIT_CUSTOM_MSG'} = '<a href="admin/?Dir='.lreplace(lreplace($cf,$user_data->{'own_path'}),'/').'&File=custom.html">編集する</a>';
 			}
 			my $a = $GakuUraUser::user_dir.'/html/home_admin.html';
 			$replace{'PERMIT'} = 'guest user';
@@ -302,7 +303,7 @@ sub main{
 				return exit_mv('?Dir='.up_to($uri_dir));
 			} elsif ($submit eq 'new' && list_isset(\%_POST,'new','name')){
 				my $a = $_POST{'group'}//'';
-				if (exists($user_data->{'group'}->[1]) && $user_data->{'group'}->[1] ne $a){
+				if (($user_data->{'group'}->[1]//'') ne $a){
 					my @g = @{$user_data->{'group'}};
 					$user_data->{'group'}=[$user_data->{'admin'},$a,@g] if grep{$_ eq $a}@g;
 					GakuUraUser::change_user_data($user_data);
@@ -370,7 +371,7 @@ sub main{
 				while (my($k,$v) = each(%_FILES)){
 					my $t = $_FILES{$k}->{'tmp_name'}//'';
 					my $n = $_FILES{$k}->{'name'}//'';
-					if (ref($t) eq 'ARRAY'){
+					if (ref $t eq 'ARRAY'){
 						my $c = @$t;
 						for (my $i = 0;$i < $c;++$i){
 							my $t = $_FILES{$k}->{'tmp_name'}->[$i];
@@ -495,7 +496,7 @@ sub main{
 					my %add = ();
 					my $nl = 'new,';
 					foreach my $i(@c){
-						if ($i ne $g->id_col && exists($_POST{$nl.$i}) && not_empty($_POST{$nl.$i})){
+						if ($i ne $g->id_col && not_empty($_POST{$nl.$i}//'')){
 							$is_add = 1;
 							$add{$i} = $_POST{$nl.$i};
 						}
@@ -665,18 +666,18 @@ sub main{
 					$f = '<p><label><input type="checkbox" name="extract" value="yes">展開する</label></p>';
 				}
 				if ($editable){
-					my $c = lf(h(file_get_contents($current_file)))=~s/\t/&#9/ogr=~s/\n/&#10;/ogr;
+					my $c = lf(h(file_get_contents($current_file)))=~s/\t/&#9;/ogr=~s/\n/&#10;/ogr;
 					$f .= '<p><label><textarea rows="25" name="content" id="text">'.$c.'</textarea></label></p>';
-				} elsif (index($m,'image/') == 0){
+				} elsif (str_starts_with($m,'image/')){
 					$f .= '<p><img style="max-width:100%;height:auto;" src="'.$d.'"></p>';
-				} elsif (index($m,'audio/') == 0){
+				} elsif (str_starts_with($m,'audio/')){
 					$f .= '<p><audio controls src="'.$d.'"></audio></p>';
-				} elsif (index($m,'video/') == 0){
+				} elsif (str_starts_with($m,'video/')){
 					$f .= '<p><video controls src="'.$d.'"></video></p>';
 				}
 				$replace{'FORM_AFTER'} = $is_async?'':$f;
 				$replace{'DOWNLOAD'} = $d;
-				if (index($current_file,$GakuUra::doc_root) == 0){
+				if (str_starts_with($current_file,$GakuUra::doc_root)){
 					my $u = lreplace($current_file,$GakuUra::doc_root);
 					$u=$GakuUra::u_root.'?Page='.(basename($current_file)=~s/(\.html|\.md)$//ogir) if $current_dir eq $GakuUra::data_dir.'/home/html';
 					$replace{'WEB_OPEN'} = '<a href="'.$u.'" target="_blank">WEBで開く</a>';
@@ -734,10 +735,7 @@ sub main{
 				}
 			}
 			$replace{'FILE_LIST'} = $p;
-			$replace{'GROUP'} = '';
-			foreach my $i(split(' ',substr(join(' ',@{$user_data->{'group'}}),2))){
-				$replace{'GROUP'} .= '<option>'.$i.'</option>';
-			}
+			$replace{'GROUP'} = choose_group($user_data->{'group'});
 		}
 		if ($is_edit_mode){
 			if ($is_async){

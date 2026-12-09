@@ -278,41 +278,38 @@ sub permitted{
 	1;
 }
 #message
-sub send_message{
-	my ($to,$msg,$from) = @_;
-	return 0 unless defined$msg&&$from&&$msg ne '';
-	my $msg_w = main::row(join("\t",($from,time(),GakuUraUserH($msg))))."\n";
-	my $file = $message_dir.'/';
-	my $lb = '';
-	if (($to//'') eq ''){
-		$lb .= '1';
-		$file .= $lb;
-	} else {
-		my $snd = user_exists($to);
-		$snd=user_exists('',$to) if !$snd;
-		return -1 if !$snd;
-		$lb .= 'to_'.$snd;
-		$file .= $lb;
-	}
+sub _write_msg{
+	my ($lb,$row) = @_;
+	my $file = $message_dir.'/'.$lb.'.tsv';
 	$lb = $MESSAGE_LABEL.$lb;
-	$file .= '.tsv';
+	GakuUra::file_lock($lb);
 	eval{
-		GakuUra::file_lock($lb);
 		my $old = '';
 		if (-f $file){
 			$old = file_get_contents($file);
-			$msg_w = ((split("\t",get($file,1)))[0]+1)."\t".$msg_w;
+			$row = ((split("\t",get($file,1)))[0]+1)."\t".$row;
 		} else {
-			$msg_w = "1\t".$msg_w;
+			$row = "1\t".$row;
 		}
-		file_put_contents($file, $msg_w.$old, LOCK_EX);
-		GakuUra::file_unlock($lb);
+		file_put_contents($file, $row.$old, LOCK_EX);
 	};
 	if ($@){
 		GakuUra::file_unlock($lb);
-		return 1;
+		return 0;
 	}
-	0;
+	GakuUra::file_unlock($lb);
+	1;
+}
+sub send_message{
+	my ($to,$msg,$from) = @_;
+	return 0 if ($msg//'')eq'' || !$from;
+	my $row = row(join("\t",($from,time(),GakuUraUserH($msg))))."\n";
+	return _write_msg('1',$row)?0:1 if ($to//'')eq'';
+	my $snd = user_exists($to);
+	$snd=user_exists('',$to) if !$snd;
+	return -1 if !$snd;
+	my $row2 = row(join("\t",($from,time(),'<span class="send_copy">[To:'.$to.']</span>(送信済み)<br>'.GakuUraUserH($msg))))."\n";
+	(_write_msg('to_'.$snd,$row)&&($snd==$from||_write_msg('to_'.$from,$row2)))?0:1;
 }
 sub delete_message{
 	my ($msg_label,$eid,$uid) = ($_[0]//'',$_[1]// 0,$_[2]// 0);
