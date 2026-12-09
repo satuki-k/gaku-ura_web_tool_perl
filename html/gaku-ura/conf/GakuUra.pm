@@ -9,16 +9,13 @@ package GakuUra;
 use strict;
 use warnings;
 use Exporter 'import';
-use Archive::Tar;
 use Cwd ('realpath','getcwd');
-use Digest::SHA 'sha256_hex';
 use File::Path 'make_path';
-use File::Copy ('copy','move');
+use File::Copy 'copy';
 use File::Temp 'tempfile';
 use Encode ('encode','decode');
 use Net::SMTP;
 use Sys::Hostname 'hostname';
-use IO::Zlib;
 our @EXPORT = (
 	'import','realpath','make_path','copy','basename','dirname','encode','decode',
 	'base64_encode','base64_decode','move_uploaded_file',
@@ -40,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.1_perl'}
+sub GAKU_URA_VERSION(){'9.9.2_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -187,7 +184,7 @@ sub move_uploaded_file{
 			my $r = copy($f,$t)&&close($p);
 			unlink $f if -f $f;
 			$__TEMP_FILES__[$i]->[0] = undef;
-			$_FILES{$k}=undef if exists($_FILES{$k});
+			$_FILES{$k}=undef if exists $_FILES{$k};
 			return $r;
 		}
 	}
@@ -248,8 +245,8 @@ sub split_p{
 }
 sub trim{(shift//'')=~s/^[\s\r\n]+|[\s\r\n]+$//ogr;}
 sub to_int{
-	(shift//'') =~ m/^(\d+)/o;
-	$1//0;
+	(shift//'') =~ m/^([+-]?\d+)/o;
+	int($1//0);
 }
 sub substr_count{
 	my ($s,$n) = @_;
@@ -636,8 +633,8 @@ sub one_time_pass{
 }
 #開始と終了の文字列で囲まれた中身の文字列
 sub subrpos{
-	my ($l,$r,$t) = @_;
-	return '' unless defined $l && ($r//'')ne'' && ($t//'')ne'';
+	my ($l,$r,$t) = ($_[0]//'',$_[1]//'',$_[2]//'');
+	return '' if $l eq '' || $r eq '' || $t eq '';
 	my ($n,$s,$e) = (length($l),-1,-1);
 	if(($s=index($t,$l))>-1&&($e=index($t,$r,$s+$n))>-1){
 		return substr($t,$s+$n,$e-$s-$n);
@@ -648,8 +645,8 @@ sub innerHTML{subrpos('<'.($_[0]//'').'>','</'.($_[0]//'').'>',$_[1]//'');}
 #配列探索 (配列リファレンス,行数,探す主キー,逆順か) PHP版と違って二次元配列は非対応
 sub bisect_search{
 	my ($rows,$n,$search,$rev) = @_;
-	return -1 unless defined $rows && defined $search;
-	$rev=0 unless defined $rev;
+	return -1 if !ref $rows || !defined $search;
+	$rev=0 if !defined $rev;
 	my ($left,$right) = (0,$n);
 	while ($left < $right){
 		my $mid = $left + int(($right - $left) / 2);
@@ -666,24 +663,24 @@ sub bisect_search{
 }
 #任意の一つの行
 sub get{
-	my ($f,$l) = @_;
+	my ($f,$l) = ($_[0]//'',$_[1]//0);
 	my $r = '';
-	return 0 unless defined $f && defined $l && -f $f;
-	open(my $fp, '<', $f);
+	return 0 if $l<1 || !(-f $f);
+	open my $fp, '<', $f or return 0;
 	while (<$fp>){
 		$.==$l and $r=$_ and last;
 	}
-	close($fp);
+	close $fp;
 	trim($r);
 }
 #任意の行以降全部
 sub get_rows{
-	my ($f,$l) = @_;
+	my ($f,$l) = ($_[0]//'',$_[1]//-1);
 	my $n = 0;
 	my @r = ();
-	return @r unless defined $f && defined $l && -f $f;
+	return @r if $l<0 || !(-f $f);
 	--$l;
-	open(my $fp, '<', $f);
+	open(my $fp, '<', $f) or return @r;
 	while (<$fp>){
 		chomp;
 		push(@r, $_);
@@ -696,8 +693,8 @@ sub get_rows{
 }
 #任意時間以上更新ないファイル削除
 sub unlink_by_date{
-	my ($dir,$ds) = @_;
-	return 0 unless defined $dir && ($ds//-1)>=0 && -d $dir;
+	my ($dir,$ds) = ($_[0]//'',$_[1]//-1);
+	return 0 if $dir eq '' || $ds<1 || !(-d $dir);
 	opendir(my $dp, $dir);
 	while (my $f=readdir($dp)){
 		my $p = $dir.'/'.$f;
@@ -707,8 +704,8 @@ sub unlink_by_date{
 }
 #パス一覧再帰取得
 sub path_list{
-	my $dir = shift;
-	return () unless defined $dir && -d $dir;
+	my $dir = rreplace(shift//'','/');
+	return () if $dir eq '' || !(-d$dir);
 	my @d = ();
 	opendir(my $dp, $dir);
 	while (my $f=readdir($dp)){
@@ -724,7 +721,7 @@ sub path_list{
 #ファイルでコピー先が無い場合: to全体をディレクトリとして作成
 sub copy_path{
 	my ($dir,$to,@skip) = @_;
-	return 0 unless defined $dir && defined $to;
+	return 0 if !defined $dir || !defined $to;
 	my $d = $dir;
 	my $t = rreplace($to, '/');
 	return 1 if !(-e$d)||(-d$d&&-f$t);
@@ -760,17 +757,18 @@ sub copy_path{
 	1;
 }
 #ファイル展開
-sub EXTRACT_TYPE(){'/(\.tar\.gz|\.tar|\.gz|\.tgz)$/i'}
+sub EXTRACT_TYPE(){'/(\.tar\.gz|\.tar|\.gz|\.tgz|\.zip)$/i'}
 sub file_extract{
-	my ($file,$to) = @_;
-	return 0 unless -f ($file//'');
-	$to=dirname($file) unless defined $to;
+	my $file = $_[0]//'';
+	my $to = $_[1]//dirname($file);
 	my $f = lc(basename($file));
 	my $x = '';
 	$x=substr($f,rindex($f,'.')+1) if index($f,'.')>-1;
 	my $cd = getcwd();
 	make_path($to) unless -e$to;
-	if ($f=~m/\.tar\.gz$/o || $x eq 'tgz' || $x eq 'tar'){
+	if (str_ends_with($f,'.tar.gz') || $x eq 'tgz' || $x eq 'tar'){
+		return 0 if !module_exists('Archive::Tar');
+		require Archive::Tar;
 		my $a = Archive::Tar->new;
 		$a->read($file) or return 0;
 		chdir $to;
@@ -778,15 +776,37 @@ sub file_extract{
 		chdir $cd;
 		return 1;
 	} elsif ($x eq 'gz'){
+		return 0 if !module_exists('IO::Zlib');
+		require IO::Zlib;
 		$to=rreplace($to,'/').'/'.rreplace($f,'.gz') if -d$to;
 		unlink($to) if -f$to;
 		my $z = IO::Zlib->new;
 		$z->open($file, 'rb') or return 0;
-		open(my $fp, '>', $to) or return 0;
-		while (my $l = <$z>){
-			print $fp $l;
-		}
+		open(my $fp, '>:raw', $to) or return 0;
+		print $fp $_ while <$z>;
 		close($fp);
+		$z->close;
+		return 1;
+	} elsif ($x eq 'zip'){
+		return 0 if !module_exists('IO::Uncompress::Unzip');
+		require IO::Uncompress::Unzip;
+		my $z = IO::Uncompress::Unzip->new($file) or return 0;
+		$to = rreplace($to,'/');
+		while ($z->nextStream){
+			my $n = lreplace($z->getHeaderInfo->{Name}=~tr(\\)(/)r=~tr(//)(/)r,'/');
+			my $d = $to.'/'.$n;
+			next if !not_empty($n) || index($n,':')>-1 || index($n,'..')>-1 || $n=~m/\0/o;
+			if (str_ends_with($n,'/')){
+				make_path($d) if !(-e $d);
+			} else {
+				next if -l $d;
+				my $p = dirname($d);
+				make_path($p) if !(-e $p);
+				open my $fp, '>:raw', $d or next;
+				print $fp $_ while <$z>;
+				close $fp;
+			}
+		}
 		$z->close;
 		return 1;
 	}
@@ -795,7 +815,7 @@ sub file_extract{
 #ファイル圧縮
 sub file_compress{
 	my ($file,$type,$to) = @_;
-	return 0 unless defined $file && ($type//'')ne'';
+	return 0 if ($file//'')eq'' || ($type//'')eq'';
 	$file = rreplace($file, '/');
 	my $tp = lreplace($type, '.');
 	my $t = '';
@@ -805,7 +825,7 @@ sub file_compress{
 		$t = $tm;
 	} else {
 		$t = $to.'/'.basename($file);
-		if ($to =~ m/\Q$tp\E$/i){
+		if (str_ends_with(lc($to), lc($tp))){
 			my $d = dirname($to);
 			make_path($d) unless -e $to || -e $d;
 			$t = rreplace($to, '.'.$tp);
@@ -815,6 +835,8 @@ sub file_compress{
 	}
 	my $cd = getcwd();
 	if ($tp eq 'tar.gz'){
+		return 0 if !module_exists('Archive::Tar');
+		require Archive::Tar;
 		my $a = Archive::Tar->new;
 		if (-d $file){
 			chdir $file;
@@ -825,8 +847,28 @@ sub file_compress{
 			$a->add_files(basename($file));
 		}
 		$t .= '.tar.gz';
-		$a->write($t, 6);
+		$a->write($t);
 		$a->clear;
+	} elsif ($tp eq 'zip'){
+		return 0 if !module_exists('IO::Compress::Zip');
+		require IO::Compress::Zip;
+		$t .= '.zip';
+		my $z = IO::Compress::Zip->new($t) or return 0;
+		if (-f $file){
+			$z->newStream(Name=>basename($file));
+			open my $fp, '<:raw', $file;
+			$z->write($_) while <$fp>;
+			close $fp;
+		} else {
+			foreach my $p(path_list($file)){
+				next if -d $p;
+				$z->newStream(Name=>lreplace(substr($p,length($file)),'/'));
+				open my $fp, '<:raw', $p;
+				$z->write($_) while <$fp>;
+				close $fp;
+			}
+		}
+		$z->close;
 	} else {
 		return 0;
 	}
@@ -879,8 +921,14 @@ sub read_conf{
 #ハッシュ化
 sub pass{
 	my $p = shift//'';
+	if (module_exists('Digest::SHA')){
+		require Digest::SHA;
+	} else {
+		warn 'Digest::SHA is not installed.';
+		$p = '';
+	}
 	return '' if $p eq'';
-	sha256_hex($p);
+	Digest::SHA::sha256_hex($p);
 }
 #複数行コメントアウト除去
 sub remove_comment_rows{
