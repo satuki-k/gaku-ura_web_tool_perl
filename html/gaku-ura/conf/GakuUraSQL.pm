@@ -48,9 +48,9 @@ package GakuUraSQL{
 					if (-f $this->{'dbname'}){
 						open my $fp, '<', $this->{'dbname'};
 						my $l = <$fp>//'';
-						chomp($l);
+						chomp $l;
 						close $fp;
-						if ($l ne '' && index($l, 'SQLite format ')!=0){
+						if ($l ne '' && index($l,'SQLite format ')!=0){
 							$this->{'error_msg'} = 'is not DB file';
 							$this->{'is_connect'} = 0;
 						}
@@ -61,9 +61,7 @@ package GakuUraSQL{
 				} else {
 					$this->{'is_connect'} = 0;
 				}
-				unless (defined $this->{'h'}){
-					$this->{'is_connect'} = 0;
-				}
+				$this->{'is_connect'}=0 if !defined $this->{'h'};
 			};
 			if ($@){
 				$this->{'is_connect'} = 0;
@@ -97,9 +95,7 @@ package GakuUraSQL{
 				$p->finish();
 			}
 		};
-		if ($@){
-			$this->error_msg = $@;
-		}
+		$this->{'error_msg'}=$@ if $@;
 		@t;
 	}
 	#table存在確認
@@ -305,9 +301,7 @@ package GakuUraSQL{
 			}
 			$p->finish();
 		};
-		if ($@){
-			$this->{'error_msg'} = $@;
-		}
+		$this->{'error_msg'}=$@ if $@;
 		@rows;
 	}
 	#値を変更 (table名, [キー=>変更後の値,...]連想配列, [条件式, 条件式のプレースホルダーリスト])
@@ -547,9 +541,7 @@ package GakuUraSQL{
 			$p->execute();
 			@r = $p->fetchrow_hashref();
 		};
-		if ($@){
-			$this->{'error_msg'} = $@;
-		}
+		$this->{'error_msg'}=$@ if $@;
 		@r;
 	}
 	#終了
@@ -566,8 +558,3 @@ package GakuUraSQL{
 }
 1;
 __END__
-Example:
-my $sql = GakuUraSQL->new('sqlite','example.db');
-$sql->make_table('table1', 'A','INTEGER', 'B','TEXT', 'C', 'TEXT');
-print "tables:\n";
-print(join(',', $sql->get_tables()));
