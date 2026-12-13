@@ -328,19 +328,16 @@ sub main{
 						}
 					}
 					push(@url_list,'users/') if to_int($GakuUra::config{'login.enable'}//0)==1;
-					my $t = '';
-					foreach (array_unique(@url_list)){
-						$t .= '<url><loc>'.$GakuUra::domain.$i.'</loc></url>'."\n";
-					}
+					my $t = join('', map{'<url><loc>'.rreplace($GakuUra::domain,'/').$GakuUra::u_root.$_.'</loc></url>'."\n"}array_unique(@url_list));
 					my $s = file_get_contents($f)=~s/\Q{URL_LIST}\E/$t/r;
 					file_put_contents($GakuUra::d_root.$nw, $s, LOCK_EX);
-					return exit_mv('?Dir='.lreplace($c_root,$GakuUra::d_root.'/').'&File='.basename($f).'&Menu=edit');
+					return exit_mv('?Dir='.lreplace(lreplace($c_root,$GakuUra::d_root),'/').'&File='.basename($f).'&Menu=edit');
 				} elsif ($nw eq '/robots.txt'){
 					my $s = file_get_contents($template_dir.$nw);
 					my $d = $GakuUra::domain;
 					$s =~ s/\Q{DOMAIN}\E/$d/;
 					file_put_contents($GakuUra::d_root.$nw, $s, LOCK_EX);
-					return exit_mv('?Dir='.lreplace($c_root,$GakuUra::d_root.'/').'&File=robots.txt&Menu=edit');
+					return exit_mv('?Dir='.lreplace(lreplace($c_root,$GakuUra::d_root),'/').'&File=robots.txt&Menu=edit');
 				} elsif (not_empty($name)){
 					if ($nw eq 'folder'){
 						eval{make_path($current_dir.'/'.$name)} unless -e $current_dir.'/'.$name;
@@ -648,6 +645,7 @@ sub main{
 				foreach my $i(@tl){
 					$replace{'TABLE_LIST'}.='<option>'.h($i).'</option>' if $i ne $t;
 				}
+				$g->finish();
 			} else {
 				#編集
 				$is_edit_mode = 1;
