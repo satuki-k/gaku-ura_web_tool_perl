@@ -1387,15 +1387,21 @@ sub htmlf{
 	local $_ = file_get_contents($h);
 	$_=to_html($_) if str_ends_with($h,'.md');
 	remove_comment_rows($_, '<!--','-->');
-	my $js = '';
-	my $cs = $pr.'/css/index.css';
+	my %src = ('js','', 'css',$pr.'/css/index.css');
 	my $rp = sub{
 		my $p = shift;
-		if (str_ends_with($p,'.js')){
-			$js=$pr.'/js/'.$p if -e ($pr.'/js/'.$p);
-		} elsif (str_ends_with($p,'.css')){
-			$cs=$pr.'/css/'.$p if -e ($pr.'/css/'.$p);
-		} elsif (str_ends_with($p,'.html')){
+		$p = lreplace(trim($p),'/');
+		foreach my $i('js','css'){
+			if (str_ends_with($p, '.'.$i)){
+				if (-d $pr.'/'.$i){
+					$src{$i} = $pr.'/'.$i.'/'.$p;
+				} elsif (-e $pr.'/'.lreplace($p,'../')){
+					$src{$i} = $pr.'/'.lreplace($p,'../');
+				}
+				return '';
+			}
+		}
+		if (str_ends_with($p,'.html')){
 			return file_get_contents($pr.'/html/'.$p);
 		} elsif (str_ends_with($p,'.md')){
 			return to_html(file_get_contents($pr.'/html/'.$p));
@@ -1420,9 +1426,9 @@ sub htmlf{
 	s/(\Q<!option \E)([^>]*)(>)/$ro->($2)/eg;
 	remove_comment_rows($_, '<!','>');
 	$s{'title'} .= '-';
-	$cs='' if $s{'css_default_only'};
+	$src{'css'}='' if $s{'css_default_only'};
 	$s{'title'}='' if $s{'top_page'};
-	html($s{'title'},$s{'description'},row($_)=~s/\t//ogr,$cs,$js, $s{'robots'},!$s{'css_standalone'},$s{'js_minify'},$s{'template'});
+	html($s{'title'},$s{'description'},row($_)=~s/\t//ogr,$src{'css'},$src{'js'}, $s{'robots'},!$s{'css_standalone'},$s{'js_minify'},$s{'template'});
 }
 sub not_found{
 	my ($is404,$reason) = ($_[0]// 0,$_[1]//'');
