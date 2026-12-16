@@ -37,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.3_perl'}
+sub GAKU_URA_VERSION(){'9.9.4_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -245,8 +245,10 @@ sub split_p{
 }
 sub trim{(shift//'')=~s/^[\s\r\n]+|[\s\r\n]+$//ogr;}
 sub to_int{
-	(shift//'') =~ m/^([+-]?\d+)/o;
-	int($1//0);
+	if ((shift//'') =~ m/^([+-]?\d+)/o){
+		return int $1;
+	}
+	0;
 }
 sub substr_count{
 	my ($s,$n) = @_;
@@ -1339,8 +1341,7 @@ sub html{
 	remove_comment_rows($su, '<','>');
 	remove_comment_rows($_,'<script ','</script>') unless $js;
 	my %r = (
-	'CSS_URL',$u_root.'css/?'.lreplace($cs,$data_dir).($c_d?'':'&STANDALONE'),
-	'JS_URL',$u_root.'js/?'.lreplace($js,$data_dir).($mf?'':'&NOTMINIFY'),
+	'CSS_URL',$u_root.'css/?','JS_URL',$u_root.'js/?',
 	'NONCE',$nonce,'DESCRIPTION',GakuUraH(($ro&&not_empty($su))?$su:'?'),'TITLE',GakuUraH($ti),
 	'CONTENT',GakuUraH($co),'SITE_TITLE',GakuUraH($config{'title'}//'?'),'U_ROOT',$u_root,'GAKU_URA_VERSION',GAKU_URA_VERSION);
 	if ($here ne $canonical){
@@ -1349,8 +1350,16 @@ sub html{
 		$ro = 0;
 	}
 	s/(<ti)/<meta name="robots" content="noindex"><ti/oi unless $ro;
-	$r{'CSS'}=include_lib(($c_d?css_out($data_dir.'/default/default.css'):'').css_out($cs),'css') if index($_,'{CSS}')>-1;
-	$r{'JS'}=include_lib(js_out($js,$mf),'js') if index($_,'{JS}')>-1;
+	if (index($_,'{CSS}') > -1){
+		$r{'CSS'} = include_lib(($c_d?css_out($data_dir.'/default/default.css'):'').css_out($cs),'css');
+	} elsif (-e $cs){
+		$r{'CSS_URL'} .= lreplace(realpath($cs),$data_dir).($c_d?'':'&STANDALONE');
+	}
+	if (index($_,'{JS}') > -1){
+		$r{'JS'} .= include_lib(js_out($js,$mf),'js');
+	} elsif (-e $js){
+		$r{'JS_URL'} .= lreplace(realpath($js),$data_dir).($mf?'':'&NOTMINIFY');
+	}
 	while (my ($k,$v) = each(%r)){
 		s/\Q{$k}\E/$v/g;
 	}
