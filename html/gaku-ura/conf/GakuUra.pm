@@ -1341,8 +1341,7 @@ sub html{
 	remove_comment_rows($su, '<','>');
 	remove_comment_rows($_,'<script ','</script>') unless $js;
 	my %r = (
-	'CSS_URL',$u_root.'css/?'.lreplace($cs,$data_dir).($c_d?'':'&STANDALONE'),
-	'JS_URL',$u_root.'js/?'.lreplace($js,$data_dir).($mf?'':'&NOTMINIFY'),
+	'CSS_URL',$u_root.'css/?','JS_URL',$u_root.'js/?',
 	'NONCE',$nonce,'DESCRIPTION',GakuUraH(($ro&&not_empty($su))?$su:'?'),'TITLE',GakuUraH($ti),
 	'CONTENT',GakuUraH($co),'SITE_TITLE',GakuUraH($config{'title'}//'?'),'U_ROOT',$u_root,'GAKU_URA_VERSION',GAKU_URA_VERSION);
 	if ($here ne $canonical){
@@ -1351,8 +1350,16 @@ sub html{
 		$ro = 0;
 	}
 	s/(<ti)/<meta name="robots" content="noindex"><ti/oi unless $ro;
-	$r{'CSS'}=include_lib(($c_d?css_out($data_dir.'/default/default.css'):'').css_out($cs),'css') if index($_,'{CSS}')>-1;
-	$r{'JS'}=include_lib(js_out($js,$mf),'js') if index($_,'{JS}')>-1;
+	if (index($_,'{CSS}') > -1){
+		$r{'CSS'} = include_lib(($c_d?css_out($data_dir.'/default/default.css'):'').css_out($cs),'css');
+	} elsif (-e $cs){
+		$r{'CSS_URL'} .= lreplace(realpath($cs),$data_dir).($c_d?'':'&STANDALONE');
+	}
+	if (index($_,'{JS}') > -1){
+		$r{'JS'} .= include_lib(js_out($js,$mf),'js');
+	} elsif (-e $js){
+		$r{'JS_URL'} .= lreplace(realpath($js),$data_dir).($mf?'':'&NOTMINIFY');
+	}
 	while (my ($k,$v) = each(%r)){
 		s/\Q{$k}\E/$v/g;
 	}
