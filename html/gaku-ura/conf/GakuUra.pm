@@ -37,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.4_perl'}
+sub GAKU_URA_VERSION(){'9.9.5_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -1333,35 +1333,40 @@ sub include_lib{
 #タイトル,説明,bodyタグの中身,[cssファイル,jsファイル,クロール可否,共通css使うか,jsの軽量化,雛形のhtml]
 sub html{
 	my ($ti,$su,$co,$cs,$js,$ro,$c_d,$mf,$ht) = ($_[0]//'',$_[1]//'',$_[2]//'',$_[3]//'',$_[4]//'',$_[5]// 0,$_[6]// 1,$_[7]// 1,$_[8]//'default/default.html');
-	my $f = $data_dir.'/'.$ht;
-	return 1 unless -f $f;
-	local $_ = row(file_get_contents($f))."\n";
-	remove_comment_rows($_, '<!--','-->');
+	my $h = '';
+	if (str_starts_with($co,'<!DOCTYPE html')){
+		$h = $co=~s/\Q{CONTENT}\E//ogr;
+	} else {
+		my $f = $data_dir.'/'.$ht;
+		return 1 if !(-f $f);
+		$h = file_get_contents($f);
+	}
+	$h = row($h);
+	remove_comment_rows($h, '<!--','-->');
 	remove_comment_rows($ti, '<','>');
 	remove_comment_rows($su, '<','>');
-	remove_comment_rows($_,'<script ','</script>') unless $js;
+	remove_comment_rows($h,'<script ','</script>') if !$js;
 	my %r = (
 	'CSS_URL',$u_root.'css/?','JS_URL',$u_root.'js/?',
 	'NONCE',$nonce,'DESCRIPTION',GakuUraH(($ro&&not_empty($su))?$su:'?'),'TITLE',GakuUraH($ti),
 	'CONTENT',GakuUraH($co),'SITE_TITLE',GakuUraH($config{'title'}//'?'),'U_ROOT',$u_root,'GAKU_URA_VERSION',GAKU_URA_VERSION);
 	if ($here ne $canonical){
-		my $c = $canonical;
-		s/(<\/head>)/<link rel="canonical" href="$c">$1/i;
+		$h =~ s/(<\/head>)/<link rel="canonical" href="$canonical">$1/;
 		$ro = 0;
 	}
-	s/(<ti)/<meta name="robots" content="noindex"><ti/oi unless $ro;
-	if (index($_,'{CSS}') > -1){
+	$h=~s/(<ti)/<meta name="robots" content="noindex"><ti/o if !$ro;
+	if (index($h,'{CSS}') > -1){
 		$r{'CSS'} = include_lib(($c_d?css_out($data_dir.'/default/default.css'):'').css_out($cs),'css');
 	} elsif (-e $cs){
 		$r{'CSS_URL'} .= lreplace(realpath($cs),$data_dir).($c_d?'':'&STANDALONE');
 	}
-	if (index($_,'{JS}') > -1){
+	if (index($h,'{JS}') > -1){
 		$r{'JS'} .= include_lib(js_out($js,$mf),'js');
 	} elsif (-e $js){
 		$r{'JS_URL'} .= lreplace(realpath($js),$data_dir).($mf?'':'&NOTMINIFY');
 	}
 	while (my ($k,$v) = each(%r)){
-		s/\Q{$k}\E/$v/g;
+		$h =~ s/\Q{$k}\E/$v/g;
 	}
 	if ($ro && ($config{'seo.enable_ld_json'}// 0)==1){
 		if ($ld_json->{'@type'} ne 'Person'){
@@ -1370,9 +1375,9 @@ sub html{
 		}
 		$ld_json->{'description'} = $su;
 		my $j = json_encode($ld_json, JSON_UNESCAPED_UNICODE);
-		s/(<\/body>)/<script type="application\/ld+json">$j<\/script>$1/i;
+		$h =~ s/(<\/body>)/<script type="application\/ld+json">$j<\/script>$1/;
 	}
-	echo $_;
+	echo $h."\n";
 	0;
 }
 #data_dir以下フォルダ名,html・mdファイル名,ファイル中の「{変数}」対応表,クロール可否
@@ -1381,12 +1386,13 @@ sub htmlf{
 	my ($pn,$fn,$r,$rb) = ($_[0]//'home',$_[1],$_[2]//{},$_[3]//0);
 	my $pr = $data_dir.'/'.$pn;
 	$fn = basename($fn//'index');
-	my $h = $pr.'/html/'.$fn;
+	return -1 if index($fn,'::')>-1 && index($fn,'.')>-1;
+	my $h = $pr.'/html/'.($fn=~s/::/\//ogr=~s/(:)|(\/\/)//ogr);
 	$h.=(-f ($h.'.md'))?'.md':'.html' if index($fn,'.')==-1;
-	return -1 unless -f $h;
-	local $_ = file_get_contents($h);
-	$_=to_html($_) if str_ends_with($h,'.md');
-	remove_comment_rows($_, '<!--','-->');
+	return -1 if !(-f $h);
+	my $c = file_get_contents($h);
+	$c=to_html($c) if str_ends_with($h,'.md');
+	remove_comment_rows($c, '<!--','-->');
 	my %src = ('js','', 'css',$pr.'/css/index.css');
 	my $rp = sub{
 		my $p = shift;
@@ -1410,25 +1416,24 @@ sub htmlf{
 		}
 		'';
 	};
-	s/(\Q<!include \E)([^>]*)(>)/$rp->($2)/eg;
+	$c =~ s/(\Q<!include \E)([^>]*)(>)/$rp->($2)/eg;
 	if (ref $r eq 'HASH'){
 		while (my ($k,$v) = each(%$r)){
 			$v = GakuUraH($v);
-			s/\Q{$k}\E/$v/g;
+			$c =~ s/\Q{$k}\E/$v/g;
 		}
 	}
-	my %s = ('top_page',0,'title',GakuUraH(innerHTML('h1',$_)),'description',GakuUraH(innerHTML('p',$_)),'robots',$rb,'css_default_only',0,'css_standalone',0,'js_minify',1,'template',undef);
+	my %s = ('top_page',0,'title',GakuUraH(innerHTML('h1',$c)),'description',GakuUraH(innerHTML('p',$c)),'robots',$rb,'css_default_only',0,'css_standalone',0,'js_minify',1,'template',undef);
 	my $ro = sub{
 		my @r = split(' ', $_[0]);
 		$s{$r[0]} = lreplace($_[0], $r[0].' ');
 		'';
 	};
-	s/(\Q<!option \E)([^>]*)(>)/$ro->($2)/eg;
-	remove_comment_rows($_, '<!','>');
+	$c =~ s/(\Q<!option \E)([^>]*)(>)/$ro->($2)/eg;
 	$s{'title'} .= '-';
 	$src{'css'}='' if $s{'css_default_only'};
 	$s{'title'}='' if $s{'top_page'};
-	html($s{'title'},$s{'description'},row($_)=~s/\t//ogr,$src{'css'},$src{'js'}, $s{'robots'},!$s{'css_standalone'},$s{'js_minify'},$s{'template'});
+	html($s{'title'},$s{'description'},row($c)=~s/\t//ogr,$src{'css'},$src{'js'}, $s{'robots'},!$s{'css_standalone'},$s{'js_minify'},$s{'template'});
 }
 sub not_found{
 	my ($is404,$reason) = ($_[0]// 0,$_[1]//'');
