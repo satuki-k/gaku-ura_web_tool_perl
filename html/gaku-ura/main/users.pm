@@ -16,6 +16,15 @@ sub fsz{
 	}
 	$s;
 }
+sub mkurl{
+	my $u = '';
+	if (str_starts_with($_[0],$GakuUra::doc_root)){
+		$u = lreplace($_[0],$GakuUra::doc_root);
+		my $h = $GakuUra::data_dir.'/home/html/';
+		$u=$GakuUra::u_root.'?Page='.(rreplace(rreplace(lreplace($_[0],$h),'.html'),'.md')=~s/\//::/ogr) if (str_starts_with $_[0],$h);
+	}
+	$u;
+}
 sub choose_group{join'',map{'<option>'.$_.'</option>'}grep{to_int($_)==0&&'0'ne$_}@{$_[0]};}
 sub upload{
 	my ($fk,$to,$user_data) = @_;
@@ -321,14 +330,11 @@ sub main{
 				} elsif ($nw eq '/sitemap.xml'){
 					my $f = $template_dir.$nw;
 					my @url_list = ('');
-					my $d = $GakuUra::data_dir.'/home/html';
-					foreach (scandir($d)){
-						if (m/(\.(html|md))$/oi&&!str_starts_with($_,'index.')){
-							push(@url_list,'?Page='.rreplace(rreplace($_,'.html'),'.md')) if to_int($_)==0;
-						}
+					foreach my $i(path_list($GakuUra::data_dir.'/home/html')){
+						push(@url_list,mkurl($i)) if to_int($i)==0 && !str_starts_with(basename($i),'index.');
 					}
 					push(@url_list,'users/') if to_int($GakuUra::config{'login.enable'}//0)==1;
-					my $t = join('', map{'<url><loc>'.rreplace($GakuUra::domain,'/').$GakuUra::u_root.$_.'</loc></url>'."\n"}array_unique(@url_list));
+					my $t = join('', map{'<url><loc>'.rreplace($GakuUra::domain,'/').$GakuUra::u_root.lreplace($_,'/').'</loc></url>'."\n"}array_unique(@url_list));
 					my $s = file_get_contents($f)=~s/\Q{URL_LIST}\E/$t/r;
 					file_put_contents($GakuUra::d_root.$nw, $s, LOCK_EX);
 					return exit_mv('?Dir='.lreplace(lreplace($c_root,$GakuUra::d_root),'/').'&File='.basename($f).'&Menu=edit');
@@ -675,11 +681,8 @@ sub main{
 				}
 				$replace{'FORM_AFTER'} = $is_async?'':$f;
 				$replace{'DOWNLOAD'} = $d;
-				if (str_starts_with($current_file,$GakuUra::doc_root)){
-					my $u = lreplace($current_file,$GakuUra::doc_root);
-					$u=$GakuUra::u_root.'?Page='.(basename($current_file)=~s/(\.html|\.md)$//ogir) if $current_dir eq $GakuUra::data_dir.'/home/html';
-					$replace{'WEB_OPEN'} = '<a href="'.$u.'" target="_blank">WEBで開く</a>';
-				}
+				my $u = mkurl($current_file);
+				$replace{'WEB_OPEN'}='<a href="'.$u.'" target="_blank">WEBで開く</a>' if $u ne '';
 			}
 			$replace{'CSRF_TOKEN'} = GakuUra::set_csrf_token('admin__'.$replace{'SUBMIT_TYPE'});
 		} elsif (not_empty($uri_dir) && $menu eq 'edit'){
@@ -710,7 +713,7 @@ sub main{
 			for (my $i=dirname($uri_dir);$i ne (my $j=dirname($i));$i=$j){
 				$l = '/<a href="?Dir='.$i.'">'.basename($i).'</a>'.$l
 			}
-			$replace{'PATH'} = '<a href="./">[root]</a>'.$l.'/'.basename($uri_dir)=~s/\.\///or;
+			$replace{'PATH'} = '<a href="./">[root]</a>'.$l.'/'.basename($uri_dir);
 			my $p = '';
 			#先頭の/禁止
 			my $u = $uri_dir;
@@ -719,16 +722,11 @@ sub main{
 			foreach my $f(@files){
 				next if $f eq '.'||$f eq '..';
 				my $file = $current_dir.'/'.$f;
-				my $url = '';
-				if (index($file,$GakuUra::doc_root) == 0){
-					$url = lreplace($file,$GakuUra::doc_root);
-					$url=$GakuUra::u_root.'?Page='.(basename($file)=~s/(\.html|\.md)$//ogir) if $current_dir eq $GakuUra::data_dir.'/home/html';
-				}
-				my $fmt = '<tr><td><a href="?Dir=%s"%s url="'.$url.'">'.$f.'</a></td><td><a href="?Dir=%s&Menu=edit">編集</a></td><td>%s '.file_perm($file).'</td><td>'.date('Y-m/d H:i',(lstat($file))[9]).'</td></tr>';
+				my $fmt = '<tr><td><a href="?Dir=%s"%s url="'.mkurl($file).'">'.$f.'</a></td><td><a href="?Dir=%s&Menu=edit">編集</a></td><td>%s '.file_perm($file).'</td><td>'.date('Y-m/d H:i',(lstat($file))[9]).'</td></tr>';
 				if (-d $file){
 					$p .= sprintf($fmt, $u.$f,' class="dir"',$u.$f,scandir($file)-2 .'item');
 				} else {
-					my $e = $f=~m/\.db$/oi?'&Menu=edit_db':'';
+					my $e = str_ends_with($f,'.db')?'&Menu=edit_db':'';
 					$p .= sprintf($fmt, $uri_dir.'&File='.$f.$e,'',$uri_dir.'&File='.$f,mime_content_type($file).' '.fsz($file));
 				}
 			}

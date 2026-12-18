@@ -37,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.5_perl'}
+sub GAKU_URA_VERSION(){'9.9.6_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -47,7 +47,10 @@ sub SCANDIR_SORT_NONE(){0}
 sub SCANDIR_SORT_DESCENDING(){1}
 sub GAKU_URA_FILES(){(
 	'index.pl','404.pl','css','js','users','gaku-ura/conf','gaku-ura/main',
-	'gaku-ura/.htaccess','gaku-ura/data/404','gaku-ura/data/default','gaku-ura/data/users')}
+	'gaku-ura/.htaccess','gaku-ura/data/404','gaku-ura/data/default',
+	'gaku-ura/data/users','gaku-ura/data/home/html/GakuUraEX',
+	'gaku-ura/data/home/css/GakuUraEX','gaku-ura/data/home/js/GakuUraEX.js',
+	'gaku-ura/data/home/html/GakuUraEX.html')}
 sub UPGRADE_IGNORE(){(
 	'gaku-ura/conf/gaku-ura.conf','gaku-ura/data/default/default.html',
 	'gaku-ura/data/default/default.css','gaku-ura/data/users/html/custom',
@@ -70,9 +73,7 @@ our (
 	$session_id,$session_dir);
 my (%_HEADERS,@__TEMP_FILES__,@__END_FUNCTIONS__);
 my $EXITED = 0;
-sub EXITED{
-	$EXITED;
-}
+sub EXITED(){$EXITED}
 #fastcgi対応 main関数returnを推奨
 sub quit{
 	$EXITED = 1;
