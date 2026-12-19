@@ -745,13 +745,8 @@ sub copy_path{
 			my $o = $t.'/'.$i;
 			next if grep {$_ eq $o} @skip;
 			if (-d $f){
-				#return 0 if !copy_path($f,$o,@skip);
-				if (!copy_path($f,$o,@skip)){
-					warn 'copy_path: '.$dir.' '.$to;
-					return 0;
-				}
+				return 0 if !copy_path($f,$o,@skip);
 			} elsif (!copy($f,$o)){
-				warn 'copy_path: '.$dir.' '.$to;
 				return 0;
 			}
 		}
