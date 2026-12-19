@@ -331,7 +331,7 @@ sub main{
 					my $f = $template_dir.$nw;
 					my @url_list = ('');
 					foreach my $i(path_list($GakuUra::data_dir.'/home/html')){
-						push(@url_list,mkurl($i)) if to_int($i)==0 && !str_starts_with(basename($i),'index.');
+						push(@url_list,mkurl($i)) if -f$i&&to_int($i)==0 && !str_starts_with(basename($i),'index.');
 					}
 					push(@url_list,'users/') if to_int($GakuUra::config{'login.enable'}//0)==1;
 					my $t = join('', map{'<url><loc>'.rreplace($GakuUra::domain,'/').$GakuUra::u_root.lreplace($_,'/').'</loc></url>'."\n"}array_unique(@url_list));
