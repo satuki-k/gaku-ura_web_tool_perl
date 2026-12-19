@@ -1108,7 +1108,7 @@ sub to_html{
 			my $h = trim(substr($l,$i));
 			my $d = subrpos('<!id ','>', $h);
 			$d=' id="'.$d.'"' if $d ne'';
-			$r .= '<h'.$i.$d.'>'.$h.'</h'.$i.'>';
+			$r .= '<h'.$i.$d.'>'.remove_comment_rows($h,'<!','>').'</h'.$i.'>';
 			next;
 		}
 		if (str_starts_with($l,'<')){
