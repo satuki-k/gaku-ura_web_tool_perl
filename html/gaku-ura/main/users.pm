@@ -555,7 +555,7 @@ sub main{
 		#upgrade menu
 		if ($menu eq 'upgrade'){
 			$from = 'upgrade';
-			$replace{'ERROR_MSG'} = '権限が不足しています。管理者は<a href="../">ユーザーページ</a>に戻ってグループを変更してください。';
+			$replace{'ERROR_MSG'} = $user_data->{'admin'}>=4?'<a href="../#reginfo">グループを変更してください</a>':'権限がありません';
 			$replace{'FORM'} = '';
 			$replace{'GAKU_URA_FILES'} = join('&#10;', GakuUra::GAKU_URA_FILES);
 			$replace{'UPGRADE_IGNORE'} = join('&#10;',GakuUra::UPGRADE_IGNORE).'&#10;'.($GakuUra::config{'upgrade.ignore'}//'');
