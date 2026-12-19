@@ -1018,22 +1018,29 @@ sub list_isset{
 sub to_html{
 	my $text = shift//'';
 	return '' if $text eq '';
-	$text = lf(remove_comment_rows($text,'<!--','-->'));
+	remove_comment_rows($text,'<!--','-->');
 	my %es = ('|',124,'《',12298,'》',12299,'*',42,'#',35,'"',34,"'",39,'`',96,'~',126,'\\',92);
 	while (my ($k,$v) = each(%es)){
 		$k = '\\'.$k;
 		$text =~ s/\Q$k\E/&#$v;/g;
 	}
-	my @rows = split("\n", $text=~s/\\\n//ogr);
+	while ((my $p=subrpos('```','```',$text)) ne ''){
+		my $t = $p=~s/\t/&#9;/ogr=~s/ /&nbsp;/ogr;
+		$text =~ s/\Q```$p```\E/<pre><code>$t<\/code><\/pre>/g;
+	}
+	my @rows = split("\n", lf($text)=~s/\\\n//ogr);
 	push(@rows,'') if $rows[-1];
 	my $r = '';
-	for (my ($ol,$ul,$j,$tbl,$col,$len)=(0,0,0,0,0,scalar@rows);$j < $len;++$j){
+	for (my ($ol,$ul,$j,$tbl,$col,$tba,$len)=(0,0,0,0,0,[],scalar@rows);$j < $len;++$j){
 		my $chk = 0;
 		my $pr = '';
 		my $l = trim($rows[$j]);
 		if (str_starts_with($l,'|') && str_ends_with($l,'|')){
 			$l = substr($l,1,-1);
-			next if $l=~/^[\|:-]+$/o;
+			if ($l =~ m/^[\s\|:-]+$/o){
+				@$tba = map{m/:\s*$/o?m/^\s*:/o?'center':'right':'left'}split'\|',$l;
+				next;
+			}
 			if (!$tbl){
 				$col = 0;
 				my @th = split('\|', $l);
@@ -1049,8 +1056,9 @@ sub to_html{
 				my @td = split('\|', $l);
 				my $cs = $col-scalar@td;
 				my $ls=pop@td if$cs;
-				foreach my $i(@td){
-					$pr .= '<td>'.trim($i).'</td>';
+				for (my $i = 0;$i < @td;++$i){
+					my $a = $tba->[$i]//'left';
+					$pr .= '<td align="'.$a.'" style="text-align:'.$a.';">'.trim($td[$i]).'</td>';
 				}
 				$pr.='<td colspan="'.$cs.'">'.trim($ls).'</td>' if $cs++;
 				$pr .= '</tr>';
@@ -1118,7 +1126,7 @@ sub to_html{
 			$r .= $l eq''?'<p><br></p>':"<p>$l</p>";
 		}
 	}
-	my @bl = ('~~','del','**','b','```','blockquote','`','code','*','i');
+	my @bl = ('~~','del','**','b','`','code','*','i');
 	for (my $j = 0;$j < @bl;$j+=2){
 		my ($w,$t) = ($bl[$j],$bl[$j+1]);
 		my $l = length($w);
@@ -1337,7 +1345,6 @@ sub html{
 		return 1 if !(-f $f);
 		$h = file_get_contents($f);
 	}
-	$h = row($h);
 	remove_comment_rows($h, '<!--','-->');
 	remove_comment_rows($ti, '<','>');
 	remove_comment_rows($su, '<','>');
@@ -1373,7 +1380,7 @@ sub html{
 		my $j = json_encode($ld_json, JSON_UNESCAPED_UNICODE);
 		$h =~ s/(<\/body>)/<script type="application\/ld+json">$j<\/script>$1/;
 	}
-	echo $h."\n";
+	echo(row($h=~tr/\t//dr)."\n");
 	0;
 }
 #data_dir以下フォルダ名,html・mdファイル名,ファイル中の「{変数}」対応表,クロール可否
@@ -1429,7 +1436,7 @@ sub htmlf{
 	$s{'title'} .= '-';
 	$src{'css'}='' if $s{'css_default_only'};
 	$s{'title'}='' if $s{'top_page'};
-	html($s{'title'},$s{'description'},row($c)=~s/\t//ogr,$src{'css'},$src{'js'}, $s{'robots'},!$s{'css_standalone'},$s{'js_minify'},$s{'template'});
+	html($s{'title'},$s{'description'},$c,$src{'css'},$src{'js'}, $s{'robots'},!$s{'css_standalone'},$s{'js_minify'},$s{'template'});
 }
 sub not_found{
 	my ($is404,$reason) = ($_[0]// 0,$_[1]//'');
