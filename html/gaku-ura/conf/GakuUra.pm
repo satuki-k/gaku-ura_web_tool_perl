@@ -603,7 +603,7 @@ sub lreplace{
 sub rreplace{
 	my ($s,$right,$to) = @_;
 	$to //= '';
-	return substr($s,0,rindex($s,$right),$to) if($right//'')ne''&&str_ends_with($s,$right);
+	return substr($s,0,rindex($s,$right)).$to if($right//'')ne''&&str_ends_with($s,$right);
 	$s;
 }
 #改行除去

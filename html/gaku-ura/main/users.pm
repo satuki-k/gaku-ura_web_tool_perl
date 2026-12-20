@@ -1,17 +1,14 @@
 use GakuUra;
 use GakuUraUser;
 use GakuUraSQL;
-sub up_to{
-	my $u = dirname($_[0]//'');
-	$u eq'.'?'':$u;
-}
+sub up_to{lreplace(dirname($_[0]//''),'.');}
 sub file_perm{substr(sprintf('%o',(lstat($_[0]))[2]),-3);}
 sub fsz{
 	my $s = -s $_[0];
 	my $k = 0;
 	foreach my $v('','K','M','G','T'){
 		my $b = sprintf('%.2f',$s/1024**$k);
-		return ($b=~s/0$//ogr).$v.'B' if($b<1000);
+		return ($b=~s/0$//ogr).$v.'B' if $b<1000;
 		++$k;
 	}
 	$s;
@@ -29,7 +26,7 @@ sub choose_group{join'',map{'<option>'.$_.'</option>'}grep{to_int($_)==0&&'0'ne$
 sub upload{
 	my ($fk,$to,$user_data) = @_;
 	my ($t,$n,$e);
-	if (ref($fk) eq 'ARRAY'){
+	if (ref $fk eq 'ARRAY'){
 		($t,$n,$e) = @$fk;
 	} else {
 		$t = $fk->{'tmp_name'};
@@ -321,9 +318,9 @@ sub main{
 				my $template_dir = $GakuUra::data_dir.'/default/file';
 				my $name = h($_POST{'name'}=~s/(\/|\.\.|\\)//ogr);
 				my $nw = $_POST{'new'};
-				if ($nw =~ m/^(\/sitemap\.xml|\/robots\.txt)$/oi){
+				if (str_starts_with($nw,'/')){
 					return GakuUra::not_found(0,'権限がありません。') if !GakuUraUser::permitted($GakuUra::d_root.$nw,$user_data,1,0);
-					file_put_contents($template_dir.$nw,'',LOCK_EX) unless -e($template_dir.$nw);
+					file_put_contents($template_dir.$nw,'',LOCK_EX) if !(-e $template_dir.$nw);
 				}
 				if ($nw eq '.htaccess'){
 					file_put_contents($current_dir.$nw, '', LOCK_EX);
@@ -333,8 +330,8 @@ sub main{
 					foreach my $i(path_list($GakuUra::data_dir.'/home/html')){
 						push(@url_list,mkurl($i)) if -f$i&&to_int(basename($i))==0 && !str_starts_with(basename($i),'index.');
 					}
-					push(@url_list,'users/') if to_int($GakuUra::config{'login.enable'}//0)==1;
-					my $t = join('', map{'<url><loc>'.rreplace($GakuUra::domain,'/').$GakuUra::u_root.lreplace($_,'/').'</loc></url>'."\n"}array_unique(@url_list));
+					push(@url_list,$GakuUra::u_root.'users/') if to_int($GakuUra::config{'login.enable'}//0)==1;
+					my $t = join('', map{'<url><loc>'.rreplace($GakuUra::domain,'/').$_.'</loc></url>'."\n"}array_unique(@url_list));
 					my $s = file_get_contents($f)=~s/\Q{URL_LIST}\E/$t/r;
 					file_put_contents($GakuUra::d_root.$nw, $s, LOCK_EX);
 					return exit_mv('?Dir='.lreplace(lreplace($GakuUra::d_root,$c_root),'/').'&File='.basename($f).'&Menu=edit');
@@ -344,22 +341,33 @@ sub main{
 					$s =~ s/\Q{DOMAIN}\E/$d/;
 					file_put_contents($GakuUra::d_root.$nw, $s, LOCK_EX);
 					return exit_mv('?Dir='.lreplace(lreplace($GakuUra::d_root,$c_root),'/').'&File=robots.txt&Menu=edit');
-				} elsif (not_empty($name)){
+				} elsif (not_empty($name) && !(-e $current_dir.'/'.$name)){
+					my $new_path = $current_dir.'/'.$name;
+					return GakuUra::not_found(0,'このファイルの作成権限はありません。') if !GakuUraUser::permitted($new_path,$user_data,1);
 					if ($nw eq 'folder'){
-						eval{make_path($current_dir.'/'.$name)} unless -e $current_dir.'/'.$name;
+						eval{make_path($new_path)};
 					} elsif ($nw eq 'file'){
-						file_put_contents($current_dir.'/'.$name,'',LOCK_EX) if !-e$current_dir.'/'.$name&&GakuUraUser::permitted($current_dir.'/'.$name,$user_data,1);
-					} elsif (!-e $current_dir.'/'.$name){
-						if (!str_ends_with($name,'.'.$nw) && grep{$_ eq $nw}('php','html','css','js','pl','py','db')){
-							$name .= '.'.$nw;
+						file_put_contents($new_path,'',LOCK_EX);
+					} else {
+						my %r = ('DIRNAME','','GKR_DIR','','DOMAIN',$GakuUra::domain,'GAKU_URA_VERSION',GAKU_URA_VERSION,'SITE_TITLE',$GakuUra::config{'title'}//'?');
+						if (!str_ends_with($new_path,'.'.$nw) && grep{$_ eq $nw}('php','html','css','js','pl','py','db')){
+							$new_path .= '.'.$nw;
 						}
-						return GakuUra::not_found(0,'この拡張子は編集権限がありません。') unless GakuUraUser::permitted($current_dir.'/'.$name,$user_data,1);
-						my $new_path = $current_dir.'/'.$name;
 						my $t = $template_dir.'/index.'.$nw;
-						$t=$template_dir.'/main.pl' if $nw eq 'perl'&&$current_dir eq $GakuUra::system_dir.'/main';
+						if ($current_dir eq $GakuUra::system_dir.'/main'){
+							$t=$template_dir.'/main.php' if $nw eq 'php';
+							if ($nw eq 'pl'){
+								$t = $template_dir.'/main.pm';
+								$nw = 'pm';
+								$new_path = rreplace($new_path,'pl',$nw);
+							}
+						} elsif (str_starts_with($current_dir,$GakuUra::d_root)){
+							$r{'DIRNAME'} = basename($current_dir);
+							$r{'GKR_DIR'} = '../'x substr_count(lreplace($current_dir,$GakuUra::d_root),'/');
+							$r{'GKR_DIR'}='./'.$r{'GKR_DIR'} if $nw eq 'pl' && $r{'GKR_DIR'}eq'';
+						}
 						my $s = "\n";
 						$s=file_get_contents($t) if -f $t;
-						my %r = ('DOMAIN',$GakuUra::domain,'GAKU_URA_VERSION',GAKU_URA_VERSION,'SITE_TITLE',$GakuUra::config{'title'}//'無題');
 						while (my($k,$v) = each(%r)){
 							$s =~ s/\Q{$k}\E/$v/g;
 						}
