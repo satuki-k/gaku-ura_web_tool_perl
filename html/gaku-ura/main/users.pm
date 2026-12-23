@@ -92,14 +92,13 @@ sub main{
 	my $from = $_[1]//'home';
 	GakuUraUser::GakuUraUser();
 	return 0 if EXITED;
-	my @api_args = ();
 	my $submit = $_POST{'submit'}//$_POST{'submit_type'}//'';
 	my $csrf_token = $_POST{'csrf_token'}//'';
 	my $is_async = exists($_GET{'async'})||exists($_POST{'async'});
 	my %l = GakuUraUser::login_check();
 	my $is_login = $l{'result'};
 	my $user_data = $l{'user_data'}//{};
-	my %replace = ('GAKU_URA_VERSION',GAKU_URA_VERSION,'CONFIG','','WARNING','','FOR_ADMIN','','API_ARGS','','WEB_OPEN','');
+	my %replace = ('GAKU_URA_VERSION',GAKU_URA_VERSION,'CONFIG','','WARNING','','FOR_ADMIN','','WEB_OPEN','');
 	if ($from eq 'home'){
 		#ユーザーホーム
 		return exit_mv('./login/') if !$is_login;
@@ -209,13 +208,11 @@ sub main{
 		my $uri_dir = h(($_GET{'Dir'}//'')=~s/\.\.//ogr);
 		my %perm_list = ('no',0,'DIR',0755,'CGI',0745,'CGI2',0755,'STATIC',0644,'STATIC2',0666,'MPRIVATE',0604,'PRIVATE',0600);
 		$replace{'TITLE'} = '管理機能';
-		$api_args{'max_file_uploads'} = MAX_FILE_UPLOADS;
+		$replace{'MAX_FILE_UPLOADS'} = MAX_FILE_UPLOADS;
 		#要点ファイルショートカット
 		my @scut = ();
-		$api_args{'u_root'} = $GakuUra::u_root;
 		if (GakuUraUser::permitted($GakuUra::d_root,$user_data)){
-			$api_args{'d_root'} = lreplace(lreplace($GakuUra::d_root,$c_root), '/');
-			push(@scut,'<a href="?Dir='.$api_args{'d_root'}.'">TOP</a>');
+			push(@scut,'<a href="?Dir='.lreplace(lreplace($GakuUra::d_root,$c_root), '/').'">TOP</a>');
 		}
 		#shortcut dir
 		my @sd = ($GakuUra::data_dir,'data dir',$GakuUra::system_dir.'/main','main files',$GakuUra::data_dir.'/default','templates',$GakuUra::data_dir.'/home','homeages',$GakuUraUser::user_dir.'/html/custom','custom');
@@ -271,11 +268,11 @@ sub main{
 					if (not_empty($_POST{'new_name'})){
 						my $n = h($_POST{'new_name'});
 						my $p = $current_dir.'/'.$n;
-						my $d = h($_POST{'new_path'});
+						my $d = h($_POST{'new_path'})=~s/\.\.//ogr;
 						if (not_empty($d)){
 							$d='/'.$d if !str_starts_with($d,'/');
 							$d.='/' if !str_ends_with($d,'/');
-							make_path($c_root.$d) unless -e($c_root.$d);
+							make_path($c_root.$d) if !(-e$c_root.$d);
 							$p = $c_root.$d.$n;
 						}
 						if (!(-e$p) && GakuUraUser::permitted($p,$user_data,1) && rename($path,$p)){
@@ -572,8 +569,11 @@ sub main{
 				my $f = $GakuUraUser::user_dir.'/html/upgrade_form.html';
 				$replace{'FORM'} = (-f$f)?file_get_contents($f):'';
 				remove_comment_rows($replace{'FORM'}, '<!--','-->');
-				my $c = GakuUra::set_csrf_token('admin__upgrade');
-				$replace{'FORM'} =~ s/\Q{CSRF_TOKEN}\E/$c/;
+				$replace{'CSRF_TOKEN'} = GakuUra::set_csrf_token('admin__upgrade');
+				while (my ($k,$v) = each(%replace)){
+					$v = GakuUraH($v);
+					$replace{'FORM'} =~ s/\Q{$k}\E/$v/;
+				}
 			}
 		} elsif (($_GET{'File'}//'')ne'' && index($_GET{'File'},'..')==-1 && index($_GET{'File'}, '/')==-1){
 			#ファイルがある
@@ -812,9 +812,6 @@ sub main{
 		$replace{'CSRF_TOKEN'} = GakuUra::set_csrf_token('mail');
 	}
 	GakuUra::content_type('text/html');
-	while (my ($k,$v) = each(%api_args)){
-		$replace{'API_ARGS'} .= $k.'="'.$v.'" ';
-	}
 	GakuUra::htmlf('users', $from, \%replace);
 }
 1;
