@@ -916,6 +916,46 @@ sub read_conf{
 	close($fp);
 	%c;
 }
+sub write_conf{
+	my ($file,$key,$v,$sect) = @_;
+	return 0 if !$file || !$key;
+	my ($d,$l,$s) = (0,0,0);
+	$sect='['.$sect.']'."\n" if $sect;
+	my @t = ();
+	$v='"'.lreplace(lreplace(rreplace(rreplace($v,'"'),"'"),'"'),"'").'"' if $v ne to_int($v);
+	$v = $key.' = '.$v."\n";
+	if (!(-e $file)){
+		file_put_contents($file, $sect.$v."\n", LOCK_EX);
+		return 1;
+	}
+	return 0 if !(-f $file);
+	open my $fp, '<', $file;
+	while (my $i = <$fp>){
+		++$l;
+		my $e = index($i, '=');
+		if ($e<0||trim($i)=~m/^[;#\[]/o){
+			push(@t, $i);
+			$s=$l if $sect && $i eq $sect;
+			next;
+		}
+		if (trim(substr($i,0,$e)) eq $key){
+			push(@t, $v);
+			++$d;
+		} else {
+			push(@t, $i);
+		}
+	}
+	close $fp;
+	if (!$d){
+		if ($sect && $s){
+			$t[$s-1] .= $v;
+		} else {
+			push(@t, $sect."\n".$v);
+		}
+	}
+	file_put_contents($file, join('',@t), LOCK_EX);
+	1;
+}
 #ハッシュ化
 sub pass{
 	my $p = shift//'';
