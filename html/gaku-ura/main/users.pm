@@ -569,11 +569,8 @@ sub main{
 				my $f = $GakuUraUser::user_dir.'/html/upgrade_form.html';
 				$replace{'FORM'} = (-f$f)?file_get_contents($f):'';
 				remove_comment_rows($replace{'FORM'}, '<!--','-->');
-				$replace{'CSRF_TOKEN'} = GakuUra::set_csrf_token('admin__upgrade');
-				while (my ($k,$v) = each(%replace)){
-					$v = GakuUraH($v);
-					$replace{'FORM'} =~ s/\Q{$k}\E/$v/;
-				}
+				my $c = GakuUra::set_csrf_token('admin__upgrade');
+				$replace{'FORM'} =~ s/\Q{CSRF_TOKEN}\E/$c/;
 			}
 		} elsif (($_GET{'File'}//'')ne'' && index($_GET{'File'},'..')==-1 && index($_GET{'File'}, '/')==-1){
 			#ファイルがある
