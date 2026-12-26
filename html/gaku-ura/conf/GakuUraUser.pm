@@ -1,11 +1,7 @@
 #ユーザー登録や変更・取得等の機能
 #パスワードや登録フォーム向け機能も
 package GakuUraUser;
-BEGIN{
-	if (not defined &GAKU_URA_VERSION){
-		push(@INC, './');
-	}
-}
+BEGIN{push@INC,'./' if !defined &GAKU_URA_VERSION}
 use strict;
 use warnings;
 use GakuUra;

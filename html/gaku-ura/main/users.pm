@@ -8,7 +8,7 @@ sub fsz{
 	my $k = 0;
 	foreach my $v('','K','M','G','T'){
 		my $b = sprintf('%.2f',$s/1024**$k);
-		return ($b=~s/0$//ogr).$v.'B' if $b<1000;
+		return ($b=~s/\.0+$//ogr).$v.'B' if $b<1000;
 		++$k;
 	}
 	$s;
@@ -403,7 +403,7 @@ sub main{
 					#インポート
 					my $tn = $_FILES{'file'}->{'tmp_name'};
 					if ($tn && -f $tn){
-						open(my $fp, '<:raw', $tn);
+						open my $fp, '<', $tn;
 						my $n = h($_FILES{'file'}->{'name'});
 						if (my $p=index($n,'.')){
 							$n = substr($n,0,$p);
@@ -420,7 +420,7 @@ sub main{
 						}
 						$n=$_POST{'import_name'} if not_empty($_POST{'import_name'});
 						$g->import($n, \@a, ($_POST{'first_is_col'}//'')eq'true', 1);
-						close($fp);
+						close $fp;
 					}
 					#削除とtable切替を同時に行うと切替の優先で意図しない削除を防止
 					if ($g->table_exists($table)){
@@ -727,12 +727,12 @@ sub main{
 			foreach my $f(@files){
 				next if $f eq '.'||$f eq '..';
 				my $file = $current_dir.'/'.$f;
-				my $fmt = '<tr><td><a href="?Dir=%s"%s url="'.mkurl($file).'">'.$f.'</a></td><td><a href="?Dir=%s&Menu=edit">編集</a></td><td>%s '.file_perm($file).'</td><td>'.date('Y-m/d H:i',(lstat($file))[9]).'</td></tr>';
+				my $fmt = '<tr><td><a href="?Dir=%s" class="file_name%s" url="'.mkurl($file).'">'.$f.'</a></td><td><a href="?Dir=%s&Menu=edit" class="edit_link">編集</a></td><td>%s</td><td>%s</td><td>'.date('Y年m月d日 H:i',(lstat($file))[9]).'</td></tr>';
 				if (-d $file){
-					$p .= sprintf($fmt, $u.$f,' class="dir"',$u.$f,scandir($file)-2 .'item');
+					$p .= sprintf($fmt, $u.$f,' dir',$u.$f,'フォルダ',scandir($file)-2 .'item');
 				} else {
 					my $e = str_ends_with($f,'.db')?'&Menu=edit_db':'';
-					$p .= sprintf($fmt, $uri_dir.'&File='.$f.$e,'',$uri_dir.'&File='.$f,mime_content_type($file).' '.fsz($file));
+					$p .= sprintf($fmt, $uri_dir.'&File='.$f.$e,'',$uri_dir.'&File='.$f,mime_content_type($file),fsz($file));
 				}
 			}
 			$replace{'FILE_LIST'} = $p;

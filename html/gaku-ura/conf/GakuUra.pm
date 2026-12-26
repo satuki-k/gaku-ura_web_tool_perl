@@ -37,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','GakuUraH','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.8_perl'}
+sub GAKU_URA_VERSION(){'9.9.9_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -71,7 +71,7 @@ our (
 	$d_root,$u_root,$doc_root,$data_dir,$nonce,$config_file,%config,
 	$here,$url_param,$domain,$referer,$canonical,$ld_json,$system_dir,
 	$session_id,$session_dir);
-my (%_HEADERS,@__TEMP_FILES__,@__END_FUNCTIONS__);
+my (%_HEADERS,@__TEMP_FILES__,%__OLD_SESSION__);
 my $EXITED = 0;
 sub EXITED(){$EXITED}
 #fastcgi対応 main関数returnを推奨
@@ -275,6 +275,7 @@ sub date{
 	my ($ss,$m,$hh,$dd,$mm,$yy,$wd,$yd,$idt) = localtime($t);
 	my %h = ('Y',$yy+1900,'m',$mm,'d',$dd,'H',$hh,'i',$m,'s',$ss,'w',$wd,'y',$yd);
 	while (my ($k,$v)=each(%h)){
+		$v=sprintf('%02d',$v) if grep{$_ eq $k}('m','d','H','i','s');
 		$f =~ s/\Q$k\E/$v/g;
 	}
 	$f;
@@ -1256,7 +1257,7 @@ sub GakuUra{
 	%config = read_conf($config_file);
 	# cgi専用設定:cgi.session_dir
 	$session_dir = $config{'cgi.session_dir'}// '';
-	$session_dir=$system_dir.'/session' unless $session_dir ne '' && -d $session_dir;
+	$session_dir=$system_dir.'/session' if $session_dir eq '' || !(-d $session_dir && -x $session_dir && -w $session_dir);
 	my $u = $config{'u_root'}//'';
 	$u.='/' if !str_ends_with($u,'/');
 	$u='/'.$u if !str_starts_with($u,'/');
@@ -1275,10 +1276,11 @@ sub GakuUra{
 			my $k = substr($s, $p, $ki-$p);
 			my $li = index($s, ':"', $ki+3);
 			my $n = substr($s, $ki+3, $li-$ki-3);
-			my $v = substr($s, $li+2, $n);
+			my $v = substr($s, $li+2, $n)=~s/\\"/"/ogr;
 			$p = index($s, ';', $li+$n+2)+1;
 			last if($ki<0||$li<0);
 			$_SESSION{$k} = $v;
+			$__OLD_SESSION__{$k} = $v;
 			last if $p<0;
 		}
 	} else {
@@ -1509,6 +1511,7 @@ sub check_csrf_token{
 	my @d = split("'", $_SESSION{'csrf_token__'.($_[0]//'')}//'');
 	my $a = index($d[1]//'', '://');
 	my $b = index($referer, '://');
+	$_SESSION{'csrf_token__'.$_[0]}='' if $_[0] && $_SESSION{'csrf_token__'.$_[0]};
 	$_[1]&&$d[0]eq$_[1]&&(!$_[2]||($a>0&&$b>0&&substr($d[1],$a+3)eq substr($referer,$b+3)//''));
 }
 sub form_die(){quit(htmlf('404','form_die',[]))}
@@ -1613,20 +1616,17 @@ sub upgrade{
 }
 sub clean_request(){
 	_send_header;
-	if ($session_id && $session_dir){
+	if ($session_id && $session_dir && grep{!exists$_SESSION{$_}||!exists$__OLD_SESSION__{$_}||$_SESSION{$_}ne$__OLD_SESSION__{$_}}array_unique(keys%_SESSION,keys%__OLD_SESSION__)){
 		my $s = '';
 		while (my ($k,$v) = each(%_SESSION)){
-			$s.=($k=~tr/|; "'//dr).'|s:'.length($v//'').':"'.(($v//'')=~s/\Q"\E/\Q\"\E/ogr).'";' if $k;
+			$s.=($k=~tr/|; "'//dr).'|s:'.length($v//'').':"'.(($v//'')=~s/"/\\"/ogr).'";' if $k;
 		}
-		my $f = $session_dir.'/sess_'.$session_id;
-		if (!(-e$f) || $s ne file_get_contents($f)){
-			file_put_contents($f, $s, LOCK_EX);
-		}
+		file_put_contents($session_dir.'/sess_'.$session_id, $s, LOCK_EX);
 	}
 	foreach (@__TEMP_FILES__){
 		if ($_->[0]){
-			close($_->[0]);
-			unlink($_->[1]) if -f $_->[1];
+			close $_->[0];
+			unlink $_->[1] if -f $_->[1];
 		}
 	}
 	%_GET=();
