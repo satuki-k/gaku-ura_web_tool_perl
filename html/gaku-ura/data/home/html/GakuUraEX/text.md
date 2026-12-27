@@ -25,7 +25,7 @@ gaku-ura/data/default/default.html や、GakuUra::htmlの引数または「#!opt
 <b>&lt;meta</b> <b>name</b>=<i>"description"</i> <b>content=</b><i>"&#123;DESCRIPTION&#125;"</i><b>&gt;</b>
 <b>&lt;title&gt;</b>&#123;TITLE&#125;&#123;SITE_TITLE&#125;<b>&lt;/title&gt;</b>
 <b>&lt;link</b> <b>rel=</b><i>"stylesheet"</i> <b>href=</b><i>"&#123;CSS_URL&#125;"</i><b>&gt;</b>
-<b>&lt;link</b> <b>rel=</b><i>"icon"</i> <b>href=</b><i>"/favicon.ico"</i><b>&lt;</b>
+<b>&lt;link</b> <b>rel=</b><i>"icon"</i> <b>href=</b><i>"/favicon.ico"</i><b>&gt;</b>
 <b>&lt;/head&gt;</b>
 <b>&lt;body&gt;</b>
 &#123;CONTENT&#125;
@@ -70,6 +70,9 @@ gaku-ura/data/default/default.html や、GakuUra::htmlの引数または「#!opt
 | <span class="pg_type">option</span> | css_standalone | 0または1 | 0 | 共通のcssを使わない | <span class="pg_function">&lt;!<b>option</b> <i>css_standalone</i> <b>1</b>&gt;</span> |
 | <span class="pg_type">option</span> | js_minify | 0または1 | 1 | jsファイルの軽量化を行う | <span class="pg_function">&lt;!<b>option</b> <i>js_minify</i> <b>0</b>&gt;</span> |
 | <span class="pg_type">option</span> | template | html file | default/default.html | default.htmlではなく別のを雛形にする。この値の親ディレクトリは「gaku-ura/data」 | <span class="pg_function">&lt;!<b>option</b> <i>template</i> <s>default2.html</s>&gt;</span> |
+
+include命令で、先頭に「/」があるファイルを指定すると、$GakuUra::d_rootを基準としたパスになります。(どのファイル形式でも。)
+
 
 gaku-ura/data/[プロジェクト名]/html 以下に書く場合。
 

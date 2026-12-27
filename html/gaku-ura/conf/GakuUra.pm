@@ -37,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','GakuUraH','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.9_perl'}
+sub GAKU_URA_VERSION(){'9.9.10_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -1066,7 +1066,7 @@ sub to_html{
 		$text =~ s/\Q$k\E/&#$v;/g;
 	}
 	while ((my $p=subrpos('```','```',$text)) ne ''){
-		my $t = $p=~s/\t/&#9;/ogr=~s/ /&nbsp;/ogr;
+		my $t = $p=~s/\t/&#9;/ogr;
 		$text =~ s/\Q```$p```\E/<pre><code>$t<\/code><\/pre>/g;
 	}
 	my @rows = split("\n", lf($text)=~s/\\\n//ogr);
@@ -1339,7 +1339,7 @@ sub include_lib{
 	remove_comment_rows($code);
 	my @a = ();
 	while ((my $p = subrpos('#!include ',';',$code))ne''){
-		my $i = lreplace(trim($p),'\/','/');
+		my $i = lreplace(trim($p),'\\');
 		my $m = '';
 		my $r = '';
 		my $f = _path($data_dir,$i);
@@ -1441,10 +1441,12 @@ sub htmlf{
 	my %src = ('js','', 'css',$pr.'/css/index.css');
 	my $rp = sub{
 		my $p = shift;
-		$p = lreplace(trim($p),'/');
+		$p = trim($p);
 		foreach my $i('js','css'){
 			if (str_ends_with($p, '.'.$i)){
-				if (-d $pr.'/'.$i){
+				if (str_starts_with($p,'/')){
+					$src{$i} = $d_root.$p;
+				} elsif (-d $pr.'/'.$i){
 					$src{$i} = $pr.'/'.$i.'/'.$p;
 				} elsif (-e $pr.'/'.lreplace($p,'../')){
 					$src{$i} = $pr.'/'.lreplace($p,'../');
@@ -1452,7 +1454,11 @@ sub htmlf{
 				return '';
 			}
 		}
-		if (str_ends_with($p,'.html')){
+		if (str_starts_with($p,'/')){
+			my $c = file_get_contents($d_root.$p);
+			$c=to_html($c) if str_ends_with($p,'.md');
+			return $c;
+		} elsif (str_ends_with($p,'.html')){
 			return file_get_contents($pr.'/html/'.$p);
 		} elsif (str_ends_with($p,'.md')){
 			return to_html(file_get_contents($pr.'/html/'.$p));
