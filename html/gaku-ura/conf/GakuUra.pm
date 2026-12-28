@@ -37,7 +37,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','GakuUraH','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.10_perl'}
+sub GAKU_URA_VERSION(){'9.9.11_perl'}
 sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
@@ -398,7 +398,7 @@ sub base64_decode{
     $o;
 }
 sub basename{
-	my $f = (shift//'')=~s/\\/\//ogr;
+	my $f = rreplace((shift//'')=~s/\\/\//ogr,'/');
 	my $i = rindex($f,'/');
 	$f=substr($f,$i+1) if $i>-1;
 	$f;
@@ -418,8 +418,12 @@ sub dirname{
 sub readfile{
 	_send_header();
 	open(my $fp, '<:raw', shift) or return 0;
-	while (<$fp>){
-		print;
+	binmode STDOUT;
+	$| = 1;
+	local $SIG{PIPE} = 'IGNORE';
+	my $b;
+	while (my $n = read($fp,$b,65536)){
+		return close($fp) if !(print $b);
 	}
 	close($fp);
 }
@@ -708,15 +712,16 @@ sub unlink_by_date{
 }
 #パス一覧再帰取得
 sub path_list{
-	my $dir = rreplace(shift//'','/');
+	my ($dir,@skip) = @_;
+	$dir = rreplace($dir//'','/');
 	return () if $dir eq '' || !(-d$dir);
 	my @d = ();
 	opendir(my $dp, $dir);
 	while (my $f=readdir($dp)){
-		next if $f eq '.' || $f eq '..';
 		my $p = $dir.'/'.$f;
+		next if $f eq '.' || $f eq '..' || grep{$_ eq $p}@skip;
 		push(@d, $p);
-		push(@d,path_list($p)) if -d $p;
+		push(@d,path_list($p,@skip)) if -d $p;
 	}
 	closedir($dp);
 	@d;
@@ -813,24 +818,21 @@ sub file_extract{
 }
 #ファイル圧縮
 sub file_compress{
-	my ($file,$type,$to) = @_;
+	my ($file,$type,$to,@skip) = @_;
 	return 0 if ($file//'')eq'' || ($type//'')eq'';
-	$file = rreplace($file, '/');
-	my $tp = lreplace($type, '.');
-	my $t = '';
+	$file = rreplace($file,'/');
+	my $tp = lreplace($type,'.');
+	my $t = ($to//'').'/'.basename($file);
 	if (!$to){
-		my ($fp,$tm) = tempfile;
-		return 0 unless $tm;
-		$t = $tm;
+		my @f = tempfile;
+		return 0 if !$f[1] || !close($f[0]) || !rename($f[1],$f[1].'.'.$tp);
+		$t = $f[1].'.'.$tp;
+	} elsif (str_ends_with(lc $to, lc $tp)){
+		my $d = dirname($to);
+		make_path($d) if !(-e $to) && !(-e $d);
 	} else {
-		$t = $to.'/'.basename($file);
-		if (str_ends_with(lc($to), lc($tp))){
-			my $d = dirname($to);
-			make_path($d) unless -e $to || -e $d;
-			$t = rreplace($to, '.'.$tp);
-		} elsif (!(-e $to)){
-			make_path($to);
-		}
+		$t .= '.'.$tp;
+		make_path($to) if !(-e $to);
 	}
 	my $cd = getcwd();
 	if ($tp eq 'tar.gz'){
@@ -839,19 +841,17 @@ sub file_compress{
 		my $a = Archive::Tar->new;
 		if (-d $file){
 			chdir $file;
-			my @fl = map {lreplace(substr($_,length($file)),'/')} path_list($file);
+			my @fl = map {lreplace(substr($_,length($file)),'/')} path_list($file,@skip);
 			$a->add_files(@fl);
 		} else {
 			chdir dirname($file);
 			$a->add_files(basename($file));
 		}
-		$t .= '.tar.gz';
 		$a->write($t);
 		$a->clear;
 	} elsif ($tp eq 'zip'){
 		return 0 if !module_exists('IO::Compress::Zip');
 		require IO::Compress::Zip;
-		$t .= '.zip';
 		my $z = IO::Compress::Zip->new($t) or return 0;
 		if (-f $file){
 			$z->newStream(Name=>basename($file));
@@ -859,7 +859,7 @@ sub file_compress{
 			$z->write($_) while <$fp>;
 			close $fp;
 		} else {
-			foreach my $p(path_list($file)){
+			foreach my $p(path_list($file,@skip)){
 				next if -d $p;
 				$z->newStream(Name=>lreplace(substr($p,length($file)),'/'));
 				open my $fp, '<:raw', $p;
@@ -1228,6 +1228,7 @@ sub exit_mv{
 #GakuUra::__construct +パラメータ受け取り
 sub GakuUra{
 	binmode STDOUT;
+	$| = 1;
 	$/ = "\n";
 	$url_param = urldecode($ENV{'QUERY_STRING'}//'');
 	$referer = $ENV{'HTTP_REFERER'}//'';

@@ -707,7 +707,7 @@ sub main{
 			$replace{'DOWNLOAD'} = '?Dir='.$uri_dir.'&download';
 		} elsif (exists $_GET{'download'}){
 			return GakuUra::not_found(0,'権限がありません。') if !GakuUraUser::permitted($current_dir,$user_data,0,1);
-			if (!file_compress($current_dir, $_GET{'type'}//'tar.gz', undef)){
+			if (!file_compress($current_dir, $_GET{'type'}//'tar.gz',undef,(grep{!GakuUraUser::permitted($_,$user_data)}path_list($current_dir)))){
 				return GakuUra::not_found(0,'圧縮失敗');
 			}
 			return 0;

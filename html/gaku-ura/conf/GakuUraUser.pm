@@ -249,8 +249,11 @@ sub permitted{
 		(
 			(
 				str_starts_with($file,$user_dir.'/'.$TABLE_NAME)||
+				str_starts_with($file,$message_dir)||
+				str_starts_with($file,$mail_dir)||
+				str_starts_with($file,$GakuUra::session_dir)||
 				(str_starts_with($file,$user_dir)&&str_ends_with($file,'.log'))||
-				($write&&$file eq $GakuUra::config_file)
+				$file eq $GakuUra::config_file
 			)
 			&&$user_data->{'admin'}<4
 		)
