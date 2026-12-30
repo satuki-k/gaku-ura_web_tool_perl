@@ -320,7 +320,7 @@ sub main{
 					file_put_contents($template_dir.$nw,'',LOCK_EX) if !(-e $template_dir.$nw);
 				}
 				if ($nw eq '.htaccess'){
-					file_put_contents($current_dir.$nw, '', LOCK_EX);
+					file_put_contents($current_dir.'/'.$nw,'',LOCK_EX) if !(-e $current_dir.'/'.$nw);
 				} elsif ($nw eq '/sitemap.xml'){
 					my $f = $template_dir.$nw;
 					my @url_list = ('');

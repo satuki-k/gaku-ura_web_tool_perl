@@ -449,26 +449,56 @@ sub scandir{
 }
 sub mime_content_type{
 	my $f = shift//'';
-	return '' unless $f&&-e$f;
-	return 'image/png' if $f=~m/\.png$/oi;
-	return 'image/gif' if $f=~m/\.gif$/oi;
-	return 'image/bmp' if $f=~m/\.bmp$/oi;
-	return 'image/jpeg' if $f=~m/(\.(jpg|jpeg))$/oi;
-	return 'image/jpeg' if $f=~m/(\.(jpg|jpeg))$/oi;
-	return 'audio/mpeg' if $f=~m/\.mp3$/oi;
-	return 'audio/x-wav' if $f=~m/\.wav$/oi;
-	return 'video/mpeg' if $f=~m/(\.(mp4|mpeg))$/oi;
-	return 'application/pdf' if $f=~m/\.pdf$/oi;
-	return 'application/zip' if $f=~m/\.zip$/oi;
-	return 'application/tar' if $f=~m/(\.(tar|tar\.gz|tgz))$/oi;
-	return 'application/gzip' if $f=~m/\.gz$/oi;
-	return 'text/html' if $f=~m/(\.(html|htm|shtml|shtm))$/oi;
-	return 'text/css' if $f=~m/\.css$/oi;
-	return 'text/javascript' if $f=~m/\.js$/oi;
-	return 'text/x-php' if $f=~m/\.php$/oi;
-	return 'text/x-python' if $f=~m/\.py$/oi;
-	return 'text/x-perl' if $f=~m/(\.(pl|pm))$/oi;
-	(-T $f)?'text/plain':'application/octet-stream';
+	return '' if !(-e $f);
+	return 'inode/directory' if -d $f;
+	my $i = get($f, 1);
+	my $b = lc basename($f);
+	my $j = rindex($b, '.');
+	my $x = $b;
+	if ($j > 0){
+		$x = substr($b, $j +1);
+	} elsif ($j == 0){
+		$x = substr($b, 1);
+	}
+	if (-B $f){
+		$i = lc $i;
+		foreach ('png','gif','bmp','jpeg','webp'){
+			return 'image/'.$_ if index($i,$_)>-1;
+		}
+		return 'application/vnd.sqlite3' if str_starts_with($i,'sqlite format 3');
+		return 'application/x-executable' if index($i,'elf')>-1 || $x eq 'elf';
+		return 'application/pdf' if index($i,'pdf')>-1;
+		return 'audio/x-wav' if index($i,'wavefmt')>-1;
+		return 'video/mpeg' if index($i,'mp4')>-1;
+		return 'image/'.$1 if $x=~m/^(png|gif|bmp|jpeg|webp)$/o;
+		return 'image/jpeg' if $x eq 'jpg';
+		return 'image/vnd.microsoft.icon' if $x eq 'ico';
+		return 'application/'.$1 if $x=~m/^(pdf|zip|tar|gzip)$/o;
+		return 'application/gzip' if $x eq 'gz';
+		return 'audio/mpeg' if $x eq 'mp3';
+		return 'audio/x-wav' if $x eq 'wav';
+		return 'video/mpeg' if $x=~m/^(mp4|mpeg)$/oi;
+		return 'application/octet-stream';
+	}
+	if (str_starts_with($i,'#!/') || str_starts_with($i,'#! /')){
+		foreach ('php','perl','python','ruby','sh','lisp'){
+			return 'text/x-'.$_ if $i=~m/$_.*$/;
+		}
+		return 'application/x-httpd-cgi';
+	} elsif (str_starts_with($i,'<')){
+		return 'text/x-php' if str_starts_with($i,'<?php');
+		return 'application/xml' if str_starts_with($i,'<?xml');
+		return 'text/html' if str_starts_with($i,'<!DOCTYPE html');
+	}
+	return 'text/html' if $x=~m/^(html|htm|shtml|shtm)$/o;
+	return 'text/markdown' if $x eq 'md';
+	return 'text/css' if $x eq 'css';
+	return 'text/javascript' if $x eq 'js';
+	return 'application/'.$1 if $x=~m/^(json|xml)$/o;
+	return 'text/x-php' if $x=~m/^(php|phps)$/o;
+	return 'text/x-python' if $x eq 'py';
+	return 'text/x-perl' if $x eq 'pl' || $x eq 'pm';
+	'text/plain';
 }
 #(string $cmd):string
 sub shell_exec{
@@ -619,10 +649,8 @@ sub one_time_pass{
 sub subrpos{
 	my ($l,$r,$t) = ($_[0]//'',$_[1]//'',$_[2]//'');
 	return '' if $l eq '' || $r eq '' || $t eq '';
-	my ($n,$s,$e) = (length($l),-1,-1);
-	if(($s=index($t,$l))>-1&&($e=index($t,$r,$s+$n))>-1){
-		return substr($t,$s+$n,$e-$s-$n);
-	}
+	my ($n,$s,$e) = (length $l,-1,-1);
+	return substr($t,$s+$n,$e-$s-$n) if ($s=index($t,$l))>-1&&($e=index($t,$r,$s+$n))>-1;
 	'';
 }
 sub innerHTML{subrpos('<'.($_[0]//'').'>','</'.($_[0]//'').'>',$_[1]//'');}
@@ -987,11 +1015,14 @@ sub js_out{
 	} elsif (-f $file){
 		push(@l, $file);
 	}
+	my $ls = '';
 	foreach my $f(@l){
 		my $j = file_get_contents($f);
 		$minify=0 if subrpos($o,';',$j)eq'notminify';
 		remove_comment_rows($j, $o, ';');
 		if ($minify){
+			my $p = subrpos('/*!','*/',$j);
+			$ls.="/*!\n(This comment was moved to file header)".$p."*/\n" if $p ne '';
 			remove_comment_rows($j);
 			my $t = '';
 			foreach my $i(split("\n",$j)){
@@ -1017,7 +1048,7 @@ sub js_out{
 			$r .= $j;
 		}
 	}
-	$r;
+	$ls.$r;
 }
 #全ての不可視文字はfalse
 sub not_empty{(shift//'')=~s/[　\s\r\n\v\t]//ogr ne '';}
@@ -1312,7 +1343,6 @@ sub file_unlock{
 sub include_lib{
 	my ($code,$mode) = @_;
 	return 0 if !defined $mode;
-	remove_comment_rows($code);
 	my @a = ();
 	while ((my $p = subrpos('#!include ',';',$code))ne''){
 		my $i = lreplace(trim($p),'\\');
