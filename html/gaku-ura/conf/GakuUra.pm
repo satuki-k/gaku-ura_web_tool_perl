@@ -9,6 +9,7 @@ package GakuUra;
 use strict;
 use warnings;
 use Exporter 'import';
+use Carp;
 use Cwd ('realpath','getcwd');
 use File::Path 'make_path';
 use File::Copy 'copy';
@@ -38,7 +39,7 @@ our @EXPORT = (
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','GakuUraH','clean_request','gMain');
 sub GAKU_URA_VERSION(){'9.9.11_perl'}
-sub E_HEADER_DISABLE(){'すでにheaderは送信しました'}
+sub E_HEADER_DISABLE(){'Warning: headers already sent.'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
 sub JSON_UNESCAPED_UNICODE(){1}
@@ -104,19 +105,19 @@ sub _parse_pfd{
 	my $key = $cl{'name'};
 	my $v = substr($b, $j+4);#CRLFCRLF
 	if (list_isset(\%cl,'filename','type')){
-		my %f = ('name',basename($cl{'filename'}),'tmp_name','','type',$cl{'type'},'size',length($v),'full_path',$cl{'filename'},'error',1);
+		my %f = ('name',basename($cl{'filename'}),'tmp_name','','type',$cl{'type'},'size',length $v,'full_path',$cl{'filename'},'error',1);
 		my($fp,$tm)=tempfile if $f{'name'}ne'';
 		if ($tm && (file_put_contents($tm,$v,LOCK_EX)||!$f{'size'})){
 			$f{'tmp_name'} = $tm;
 			$f{'error'} = 0;
 			push(@__TEMP_FILES__,[$fp,$tm,$key]);
 		} else {
-			close($fp) if defined $fp;
+			close $fp if defined $fp;
 			$f{'error'} = 1;
 		}
-		if (exists($_FILES{$key})){
-			foreach my $k(keys(%f)){
-				if (ref($_FILES{$key}->{$k}) eq 'ARRAY'){
+		if (exists $_FILES{$key}){
+			foreach my $k(keys %f){
+				if (ref $_FILES{$key}->{$k} eq 'ARRAY'){
 					push(@{$_FILES{$key}->{$k}}, $f{$k});
 				} else {
 					$_FILES{$key}->{$k} = [$_FILES{$key}->{$k},$f{$k}];
@@ -180,19 +181,17 @@ sub _parse_str{
 sub move_uploaded_file{
 	my ($f,$t) = @_;
 	for (my $i = 0;$i < @__TEMP_FILES__;++$i){
-		my ($p,$n,$k) = @{$__TEMP_FILES__[$i]};
-		if ($n eq $f){
-			my $r = copy($f,$t)&&close($p);
-			unlink $f if -f $f;
+		my ($p,$n) = @{$__TEMP_FILES__[$i]};
+		if ($n eq $f && -f $f){
+			my $r = copy($f,$t)&&close $p&&unlink $f;
 			$__TEMP_FILES__[$i]->[0] = undef;
-			$_FILES{$k}=undef if exists $_FILES{$k};
 			return $r;
 		}
 	}
 	0;
 }
 sub module_exists{
-	return 0 unless($_[0]);
+	return 0 if !$_[0];
 	my $m = $_[0]=~s/::/\//ogr;
 	foreach my $i(@INC){
 		return 1 if -e $i.'/'.$m || -e $i.'/'.$m.'.pm';
@@ -200,19 +199,13 @@ sub module_exists{
 	0;
 }
 sub max{
-	return undef unless defined $_[0];
-	my $m = $_[0];
-	foreach my $i(@_){
-		$m=$i if($i>$m);
-	}
+	my $m = $_[0]// 0;
+	$_>$m?$m=$_:next foreach @_;
 	$m;
 }
 sub min{
-	return undef unless defined $_[0];
-	my $m = $_[0];
-	foreach my $i(@_){
-		$m=$i if($i<$m);
-	}
+	my $m = $_[0]// 0;
+	$_<$m?$m=$_:next foreach @_;
 	$m;
 }
 #エスケープシーケンス付き文字検索
@@ -222,7 +215,7 @@ sub index_p{
 	while (($i=index($s,$p,$i)) > -1){
 		if ($i > 0){
 			return $i if substr($s,$i-1,1)ne'\\';
-			$i += length($p)+1;
+			$i += 1+length $p;
 		} else {
 			return $i;
 		}
@@ -253,7 +246,7 @@ sub to_int{
 }
 sub substr_count{
 	my ($s,$n) = @_;
-	return 0 unless(defined $s && defined $n);
+	return 0 if !defined $s || !defined $n;
 	my $c = 0;
 	++$c while($s=~m/\Q$n\E/g);
 	$c;
@@ -284,67 +277,51 @@ sub date{
 #第一引数はリファレンスで与えること
 sub json_encode{
 	my ($v,$f,$d) = ($_[0],$_[1]// 0,$_[2]// 512);
-	return '{}' unless defined $v && ref($v)eq'HASH';
+	return '{}' if !$v || !ref $v || $d<1;
 	my $is_sla = ($f>>(JSON_UNESCAPED_SLASHES-1))&1;
+	my $c = sub{
+		my $a = lf(shift//'')=~s/\n/\\n/ogr;
+		$a =~ s/\\/\\\\/og;
+		$a =~ s/\//\\\//og if !$is_sla;
+		$a =~ s/"/\\"/og;
+		$a eq to_int($a)?$a:'"'.$a.'"';
+	};
 	my @j = ();
-	while (my ($k,$v) = each(%$v)){
-		my $l = '';
-		$k=~s/\//\\\//og unless $is_sla;
-		$l .= '"'.($k=~s/\Q"\E/\\"/ogr).'":';
-		if (!$v){
-			$l .= '""';
-		} elsif (ref $v eq 'HASH'){
-			--$d;
-			return '' if $d<1;
-			$l .= json_encode($v,$f,$d);
-		} elsif (ref $v eq 'ARRAY'){
-			my @i = map {s/\\/\\\\/ogr} @$v;
-			@i = map {s/\Q"\E/\\"/ogr} @$v;
-			@i=map {s/\//\\\//ogr} @i unless $is_sla;
-			@i = map {m/^\d+$/o?$_:'"'.$_.'"'} @i;
-			$l .= '['.join(',', @i).']';
-		} else {
-			$v =~ s/\\/\\\\/og;
-			$v =~ s/\Q"\E/\\"/og;
-			$v =~ s/\//\\\//og unless $is_sla;
-			$l .= $v=~m/^\d+$/o?$v:'"'.$v.'"';
+	if (ref $v eq 'HASH'){
+		while (my ($k,$v) = each(%$v)){
+			my $l = $c->($k).':';
+			if (ref $v){
+				$l .= json_encode($v,$f,--$d);
+			} else {
+				$l .= $c->($v);
+			}
+			push(@j, $l);
 		}
-		push(@j,$l) if $l;
+		return '{'.row(join(',',@j)).'}';
+	} elsif (ref $v eq 'ARRAY'){
+		foreach my $i(@$v){
+			if (ref $i){
+				push(@j,json_encode($i,$f,--$d));
+			} else {
+				push(@j,$c->($i));
+			}
+		}
+		return '['.join(',',@j).']';
+	} else {
+		return $c->($$v);
 	}
-	'{'.row(join(',', @j)).'}';
 }
 sub json_decode{
-	my ($v,$f,$d) = ($_[0]//'',$_[1]// 0,$_[2]// 512);
-	my $i = substr($v, 0, 1);
-	my $j = substr($v, -1);
-	$v = substr($v, 1, length($v)-2);
-	if ($i eq '{'){
-		my $r = {};
-		return $r if $j ne '}';
-		foreach (split_p(',',$v)){
-			my $ki = index_p($_, ':');
-			return $r if $ki < 0;
-			my $k = substr($_,0,$ki)=~s/^["']|["']$//ogr;
-			my $v = substr($_,$ki+1)=~s/^["']|["']$//ogr;
-			--$d;
-			return $r if $d < 1;
-			$v=json_decode($v,$f,$d) if$v=~m/^\{[^}]*\}$/o||$v=~m/^\[[^\]]\]$/o;
-			$r->{$k} = $v;
-		}
-		return $r;
-	} elsif ($i eq '['){
-		my $r = [];
-		return $r if $j ne ']';
-		foreach (split_p(',',$v)){
-			s/^["']|["']$//og;
-			push(@$r,$_);
-		}
-	} elsif ($i eq '"' || $i eq "'"){
-		return '' if $j ne $i;
-		return $v;
-	} else {
-		return 0;
-	}
+	my ($v,$f,$d) = (trim($_[0]//''),$_[1]// 0,$_[2]// 512);
+	my ($s,$e) = (substr($v,0,1),substr($v,-1));
+	return if $d < 0 || $s ne '{' || $e ne '}';
+	my $r;
+	eval{
+		no warnings;
+		require JSON::PP;
+		$r = JSON::PP::decode_json($v);
+	};
+	$r;
 }
 sub base64_encode{
 	my ($r,$s,$l) = @_;#(string,文字セット,長さ4倍数)
@@ -422,34 +399,32 @@ sub readfile{
 	$| = 1;
 	local $SIG{PIPE} = 'IGNORE';
 	my $b;
-	while (my $n = read($fp,$b,65536)){
-		return close($fp) if !(print $b);
+	while (my $n=read($fp,$b,65536)){
+		return close $fp if !print $b;
 	}
-	close($fp);
+	close $fp;
 }
 sub file_get_contents{
 	my $f = shift//'';
-	return '' unless -f $f;
+	return '' if !(-f $f);
 	my $r = '';
 	open(my $fp, '<:raw', $f) or return $r;
-	while (my $l = <$fp>){
-		$r .= $l;
-	}
-	close($fp);
+	$r.=$_ while <$fp>;
+	close $fp;
 	$r;
 }
 sub file_put_contents{
 	my ($f,$c,$b) = @_;
-	return 0 unless defined $f && defined $c;
-	$b=0 unless defined $b;
+	return 0 if !defined $f || !defined $c;
+	$b //= 0;
 	my $m = '>';
 	$m='>>' if ($b>>(FILE_APPEND-1))&1;
 	open(my $fp, $m, $f) or return 0;
 	flock($fp,2) if ($b>>(LOCK_EX))&1;
 	binmode $fp;
 	print $fp $c;
-	close($fp);
-	length($c);
+	close $fp;
+	length $c;
 }
 sub scandir{
 	my ($d,$o) = @_;
@@ -457,8 +432,8 @@ sub scandir{
 	my @r = ();
 	my @fl = ();
 	my @fd = ();
-	return @r unless $d ne '' && -d $d;
-	opendir(my $dp, $d);
+	return @r if $d eq '' || !(-d $d);
+	opendir(my $dp, $d) or return @r;
 	while (my $f = readdir($dp)){
 		if ($o == SCANDIR_SORT_NONE){
 			push(@r, $f);
@@ -500,16 +475,14 @@ sub shell_exec{
 	my (@cmd) = @_;
 	my $l;
 	open(my $p, '-|', @cmd) or return undef;
-	while (<$p>){
-		$l .= $_;
-	}
-	close($p);
+	$l.=$_ while <$p>;
+	close $p;
 	$l//'';
 }
 #セッション・クッキー
 sub setcookie{
 	my ($k,$v,$e,$p) = @_;
-	return 0 unless $_[0];
+	return 0 if !$_[0];
 	my ($ss,$m,$hh,$dd,$mm,$yy,$wd,$yd,$idt) = gmtime();
 	my $i = sprintf('%s, %02d %s %04d %02d:%02d:%02d GMT',substr(WEEK_LIST->{'en'}->[$wd],0,3),$dd,substr(MONTH_LIST->{'en'}->[$mm],0,3),$yy+1900,$hh,$m,$ss);
 	my $h = 'Set-Cookie: '.$_[0].'='.urlencode($_[1]//'').'; Expires='.$i.'; Max-Age='.(($e//time())-time()).'; Path='.($_[3]//'/').'; SameSite=Strict; HttpOnly';
@@ -518,7 +491,10 @@ sub setcookie{
 }
 #(header):void
 sub header{
-	print '<b>Warning '.E_HEADER_DISABLE.'</b><br>' if %_HEADERS<1;
+	if (%_HEADERS < 1){
+		Carp::carp E_HEADER_DISABLE;
+		return print E_HEADER_DISABLE;
+	}
 	my $h = trim(row(shift//''));
 	if (index($h,':')+1){
 		my ($k, $v) = split(':', $h);
@@ -530,7 +506,7 @@ sub header{
 	}
 }
 sub _send_header(){
-	if (scalar(%_HEADERS) > 0 && $ENV{'REQUEST_METHOD'}){
+	if (scalar%_HEADERS > 0 && $ENV{'REQUEST_METHOD'}){
 		header('Strict-Transport-Security:max-age=63072000;includeSubDomains;') if $ENV{'HTTPS'};
 		print 'Content-Type: '.($_HEADERS{'Content-Type'}//'text/html;')."\n";
 		delete $_HEADERS{'Content-Type'};
@@ -545,8 +521,8 @@ sub _send_header(){
 }
 sub http_response_code{
 	my ($c,$m) = @_;
-	return $ENV{'REDIRECT_STATUS'}||200 unless defined $c;
-	unless (defined $m){
+	return $ENV{'REDIRECT_STATUS'}||200 if !defined $c;
+	if (!$m){
 		if($c==200){$m='OK';}
 		elsif($c==201){$m='Created';}
 		elsif($c==301){$m='Moved Permanently';}
@@ -566,7 +542,7 @@ sub http_response_code{
 sub echo{
 	return if EXITED;
 	_send_header;
-	print $_[0] if defined $_[0];
+	print $_//'' foreach @_;
 }
 #(list...):list
 sub array_unique{
@@ -576,7 +552,7 @@ sub array_unique{
 #($search,@array):bool
 sub array_search{
 	my ($s, @a) = @_;
-	return -1 unless$s&&@a>0;
+	return -1 if !$s || @a<1;
 	for (my $i = 0;$i < @a;++$i){
 		return $i if $a[$i]eq$s;
 	}
@@ -694,9 +670,9 @@ sub get_rows{
 		push(@r, $_);
 		++$n;
 	}
-	close($fp);
+	close $fp;
 	return $r[-1] if $l<0;
-	--$n if(!not_empty($r[$n]));
+	--$n if !not_empty($r[$n]);
 	@r[$l .. $n];
 }
 #任意時間以上更新ないファイル削除
@@ -706,7 +682,7 @@ sub unlink_by_date{
 	opendir(my $dp, $dir);
 	while (my $f=readdir($dp)){
 		my $p = $dir.'/'.$f;
-		unlink($p) if -f$p&& time()-(stat($p))[9]>$ds;
+		unlink $p if -f$p&& time()-(stat($p))[9]>$ds;
 	}
 	closedir($dp);
 }
@@ -769,7 +745,7 @@ sub file_extract{
 	my $x = '';
 	$x=substr($f,rindex($f,'.')+1) if index($f,'.')>-1;
 	my $cd = getcwd();
-	make_path($to) unless -e$to;
+	make_path($to) if !(-e $to);
 	if (str_ends_with($f,'.tar.gz') || $x eq 'tgz' || $x eq 'tar'){
 		return 0 if !module_exists('Archive::Tar');
 		require Archive::Tar;
@@ -884,7 +860,7 @@ sub file_compress{
 #ディレクトリ再帰削除
 sub rmdir_all{
 	my $dir = shift//'';
-	return 0 unless -d $dir;
+	return 0 if !(-d $dir);
 	opendir(my $dp, $dir);
 	while (my $d = readdir($dp)){
 		if ($d ne'.' && $d ne'..'){
@@ -899,8 +875,8 @@ sub rmdir_all{
 sub read_conf{
 	my $file = shift//'';
 	my %c = ();
-	return %c unless -f $file;
-	open(my $fp, '<', $file);
+	return %c if !(-f $file);
+	open my $fp, '<', $file or return %c;
 	while (my $i = <$fp>){
 		$i = trim($i);
 		my $e = index($i, '=');
@@ -914,7 +890,7 @@ sub read_conf{
 		}
 		$c{$k}=$v if $k;
 	}
-	close($fp);
+	close $fp;
 	%c;
 }
 sub write_conf{
@@ -972,7 +948,7 @@ sub pass{
 #複数行コメントアウト除去
 sub remove_comment_rows{
 	my ($t,$s,$g) = (\$_[0]//'',$_[1]//'/*',$_[2]//'*/');
-	my ($n,$m,$b,$e) = (length($s),length($g),-1,-1);
+	my ($n,$m,$b,$e) = (length $s,length $g,-1,-1);
 	while (($b=index($$t,$s))>-1&&($e=index($$t,$g,$b+$n))>-1){
 		$$t = substr($$t,0,$b).substr($$t,$e+$m);
 	}
@@ -997,10 +973,9 @@ sub css_out{
 }
 #js軽量化
 sub js_out{
-	my ($file,$minify) = @_;
-	$minify=1 unless defined $minify;
+	my ($file,$minify) = ($_[0]//'', $_[1]// 1);
 	my $r = '';
-	return $r if($file//'')eq'';
+	return $r if $file eq '';
 	my $o = '#!option ';
 	my @l = ();
 	if (-d $file){
@@ -1049,7 +1024,7 @@ sub not_empty{(shift//'')=~s/[　\s\r\n\v\t]//ogr ne '';}
 #連想配列の一括キー存在確認
 sub list_isset{
 	my ($dict, @keys) = @_;
-	return 0 unless defined $dict && @keys && ref $dict eq 'HASH';
+	return 0 if !defined $dict || @keys<1 || ref $dict ne 'HASH';
 	foreach my $k(@keys){
 		return 0 if !exists($dict->{$k});
 	}
@@ -1240,14 +1215,14 @@ sub GakuUra{
 	_parse_str($url_param, \%_GET);
 	_parse_str($ENV{'HTTP_COOKIE'}//'', \%_COOKIE, ';');
 	$session_id = $_COOKIE{'SID'}//0;
-	if ($ENV{'CONTENT_LENGTH'} && uc($ENV{'REQUEST_METHOD'})eq'POST'){
+	if ($ENV{'CONTENT_LENGTH'} && uc $ENV{'REQUEST_METHOD'}eq'POST'){
 		my $content_l = min($ENV{'CONTENT_LENGTH'},POST_MAX_SIZE);
 		my $c = $ENV{'CONTENT_TYPE'};
 		if (str_starts_with(lc($c),'application/x-www-form-urlencoded')){
 			my $b;
 			read(STDIN, $b, $content_l);
 			_parse_str($b, \%_POST);
-		} elsif (str_starts_with(lc($c),'multipart/form-data')){
+		} elsif (str_starts_with(lc $c,'multipart/form-data')){
 			_parse_mpf($c, $content_l);
 		}
 	}
@@ -1309,7 +1284,7 @@ sub GakuUra{
 #ヘッダー content-type
 sub content_type{
 	my ($type,$c) = @_;
-	$c='UTF-8' unless defined $c;
+	$c='UTF-8' if !defined $c;
 	my $a = index($type,'text/')==0?'charset='.$c:'';
 	header('Content-Type:'.$type.';'.$a);
 }
@@ -1321,7 +1296,7 @@ sub GakuUraH{
 sub file_lock{
 	my $label = shift//'_';
 	my $s = $system_dir.'/flock';
-	mkdir($s) unless -d $s;
+	mkdir($s) if !(-d $s);
 	my $f = $s.'/.'.$label;
 	for (;-f $f;unlink_by_date($s,60)){
 		sleep(1);
@@ -1336,7 +1311,7 @@ sub file_unlock{
 #ライブラリのinclude
 sub include_lib{
 	my ($code,$mode) = @_;
-	return 0 unless defined $mode;
+	return 0 if !defined $mode;
 	remove_comment_rows($code);
 	my @a = ();
 	while ((my $p = subrpos('#!include ',';',$code))ne''){
@@ -1508,7 +1483,7 @@ sub not_found{
 }
 sub set_csrf_token{
 	my ($name,$l,$r) = @_;
-	return 0 unless defined $name;
+	return 0 if !defined $name;
 	my $t = one_time_pass($l //32, $r //64);
 	$_SESSION{'csrf_token__'.$name} = join("'",($t,$here));
 	$t;
@@ -1519,7 +1494,7 @@ sub check_csrf_token{
 	my $a = index($d[1]//'', '://');
 	my $b = index($referer, '://');
 	$_SESSION{'csrf_token__'.$_[0]}='' if $_[0] && $_SESSION{'csrf_token__'.$_[0]};
-	$_[1]&&$d[0]eq$_[1]&&(!$_[2]||($a>0&&$b>0&&substr($d[1],$a+3)eq substr($referer,$b+3)//''));
+	$_[0]&&$_[1]&&$d[0]eq$_[1]&&(!$_[2]||($a>0&&$b>0&&substr($d[1],$a+3)eq substr($referer,$b+3)//''));
 }
 sub form_die(){quit(htmlf('404','form_die',[]))}
 sub html_mail{
@@ -1529,7 +1504,7 @@ sub html_mail{
 	return 0 unless -f $f;
 	my $h = file_get_contents($f);
 	my ($from,$passwd,$smtp) = ($config{'mail.user'}//'',$config{'mail.passwd'}//'',$config{'mail.smtp'}//'');
-	unless ($from && $passwd && $smtp){
+	if (!$from || !$passwd || !$smtp){
 		$from = $config{'mail.addr'}//0;
 		$from=(getpwuid($<)//'unknown').'@'.hostname() if !$from;
 		$smtp = 'localhost';
@@ -1573,8 +1548,8 @@ sub html_mail{
 }
 #学裏ライブラリの上書き展開
 sub upgrade{
-	my ($tar_gz,$reduced) = ($_[0],\$_[1]);
-	return 1 unless -f($tar_gz//'');
+	my ($tar_gz,$reduced) = ($_[0]//'',\$_[1]);
+	return 1 if !(-f $tar_gz);
 	my $l = 'gaku-ura_upgrade';
 	file_lock($l);
 	my $m = $system_dir.'/tmp';

@@ -5,6 +5,7 @@ BEGIN{push@INC,'./' if !defined &GAKU_URA_VERSION}
 use strict;
 use warnings;
 use GakuUra;
+use Carp;
 our @EXPORT = (
 	'PASSWORD_DEFAULT','PASSWORD_BCRYPT','PASSWORD_ARGON2I',
 	'PASSWORD_ARGON2ID','PASSWORD_ALGOS','filter_mail',
@@ -187,7 +188,7 @@ sub user_exists{
 #idが0なら新規登録になる リファレンス渡し
 sub change_user_data{
 	my $user_data = shift;
-	return -1 unless defined $user_data;
+	return -1 if !defined $user_data;
 	my $id = to_int($user_data->{'id'}// 0);
 	$user_data->{'mail'} = filter_mail($user_data->{'mail'}//'');
 	return 1 if !not_empty($user_data->{'name'}//'');
@@ -241,8 +242,7 @@ sub change_user_data{
 }
 #ファイル権限確認
 sub permitted{
-	return 0 unless $_[0]&&$_[1]&&$_[0]ne'';
-	my ($file,$user_data,$write,$download) = ($_[0],$_[1],$_[2]// 0,$_[3]// 0);
+	my ($file,$user_data,$write,$download) = @_;
 	return 0 if(
 		!str_starts_with($file,$user_data->{'own_path'})||
 		$admin_revel>$user_data->{'admin'}||

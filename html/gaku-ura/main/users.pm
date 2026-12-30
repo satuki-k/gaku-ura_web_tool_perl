@@ -34,7 +34,7 @@ sub upload{
 		$e = $fk->{'error'};
 	}
 	if ($t && to_int($e)==0 && -f$t && not_empty($n) && GakuUraUser::permitted($to,$user_data,1,0)){
-		make_path(dirname($to)) unless -e dirname($to);
+		make_path(dirname($to)) if !(-e dirname($to));
 		move_uploaded_file($t,$to);
 		my $l = get($to, 1);
 		if ($l && index($l,'#!/')==0){
@@ -676,7 +676,7 @@ sub main{
 				}
 				if ($editable){
 					my $c = lf(h(file_get_contents($current_file)))=~s/\t/&#9;/ogr=~s/\n/&#10;/ogr;
-					$f .= '<p><label><textarea rows="25" name="content" id="text">'.$c.'</textarea></label></p>';
+					$f .= '<p><label><textarea name="content" id="text">'.$c.'</textarea></label></p>';
 				} elsif (str_starts_with($m,'image/')){
 					$f .= '<p><img style="max-width:100%;height:auto;" src="'.$d.'"></p>';
 				} elsif (str_starts_with($m,'audio/')){
