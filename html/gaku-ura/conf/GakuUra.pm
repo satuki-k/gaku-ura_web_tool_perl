@@ -38,7 +38,7 @@ our @EXPORT = (
 	'copy_path','file_extract','file_compress','rmdir_all','read_conf','pass',
 	'remove_comment_rows','css_out','js_out','not_empty','list_isset',
 	'to_html','get_ip','exit_mv','GakuUraH','clean_request','gMain');
-sub GAKU_URA_VERSION(){'9.9.11_perl'}
+sub GAKU_URA_VERSION(){'9.9.12_perl'}
 sub E_HEADER_DISABLE(){'Warning: headers already sent.'}
 sub FILE_APPEND(){1}
 sub LOCK_EX(){2}
